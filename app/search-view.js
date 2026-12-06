@@ -4,8 +4,8 @@ import { renderArtistPlaylists } from './artist-playlists.js';
 import { albumatyCollectionArtworkUrl, loadAlbumatyCollection } from './catalog.js';
 import { collectionThumbnail } from './collection-artwork.js';
 import { createSearchSession } from './search-session.js';
-import { actionButton, renderResultGroups, resultStatus } from './search-results.js';
-import { el } from './ui-elements.js';
+import { renderResultGroups, resultStatus } from './search-results.js';
+import { el, iconButton } from './ui-elements.js';
 
 const PAGE_SIZE = 24;
 
@@ -99,7 +99,7 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
   function renderSelectionHeader() {
     const actions = el('div', 'search-collection-actions');
     const backLabel = artist && selection.kind !== 'artist' ? 'Back to artist' : 'Back to results';
-    const back = actionButton(backLabel, 'btn btn-ghost btn-xs', backToCollectionList);
+    const back = iconButton('back', backLabel, backToCollectionList);
     const title = el('h2', '', selection.item.title);
     title.dir = 'auto';
     const artworkUrl = selection.artworkUrl || albumatyCollectionArtworkUrl(selection.kind, selection.item.id);
@@ -107,8 +107,9 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
     actions.append(back, collectionThumbnail(artworkUrl, `selection-thumbnail ${shape}`), title);
     if (selection.kind !== 'artist' && tracks.length) {
       actions.append(
-        actionButton('Play all', 'btn btn-secondary btn-xs', () => player.playTrackList(tracks, true)),
-        actionButton('Save as playlist', 'btn btn-secondary btn-xs', () => {
+        iconButton('play', 'Play all', () => player.playTrackList(tracks, true),
+          { className: 'btn btn-primary icon-action', filled: true }),
+        iconButton('playlist-add', 'Save as playlist', () => {
           saveAlbum(selection.item.title, tracks, selection.artworkUrl);
         })
       );

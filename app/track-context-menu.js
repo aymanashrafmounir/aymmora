@@ -2,6 +2,7 @@ import { isLiked } from './app-state.js';
 import { isAlbumatyTrack, isCatalogTrack } from './catalog.js';
 import { chooseOfflineAudio } from './offline-audio.js';
 import { el } from './ui-elements.js';
+import { icon } from './vendor-ui.js';
 
 const EDGE_GAP = 8;
 const TRIGGER = '[data-track-menu]';
@@ -27,8 +28,9 @@ export function createTrackContextMenu({ player, toggleLike, openPlaylistPicker 
     returnFocus = undefined;
   }
 
-  function addAction(label, action) {
-    const button = el('button', 'track-context-action', label);
+  function addAction(glyph, label, action) {
+    const button = el('button', 'track-context-action', icon(glyph));
+    button.append(label);
     button.type = 'button';
     button.tabIndex = -1;
     button.setAttribute('role', 'menuitem');
@@ -62,14 +64,15 @@ export function createTrackContextMenu({ player, toggleLike, openPlaylistPicker 
     if (menu.parentElement !== surface) surface.append(menu);
     returnFocus = clicked.closest('button:not(:disabled)') || target.querySelector('button:not(:disabled)');
     menu.setAttribute('aria-label', `Actions for ${track.title}`);
-    addAction('Play now', entry.play || (() => player.playTrackImmediately(track)));
-    addAction('Add to queue', () => player.enqueueTrack(track, true));
+    addAction('play', 'Play now', entry.play || (() => player.playTrackImmediately(track)));
+    addAction('queue-add', 'Add to queue', () => player.enqueueTrack(track, true));
     if (isAlbumatyTrack(track)) {
-      addAction('Add to playlist', () => openPlaylistPicker(track));
-      addAction(isLiked(track.id) ? 'Remove from Liked Songs' : 'Save to Liked Songs', () => toggleLike(track));
+      addAction('playlist-add', 'Add to playlist', () => openPlaylistPicker(track));
+      const liked = isLiked(track.id);
+      addAction(liked ? 'check-circle' : 'heart', liked ? 'Remove from Liked Songs' : 'Save to Liked Songs', () => toggleLike(track));
     }
-    addAction('Attach offline audio', () => chooseOfflineAudio(track));
-    if (entry.remove) addAction('Remove from queue', entry.remove);
+    addAction('file-audio', 'Attach offline audio', () => chooseOfflineAudio(track));
+    if (entry.remove) addAction('close', 'Remove from queue', entry.remove);
 
     menu.hidden = false;
     const anchor = (returnFocus || target).getBoundingClientRect();

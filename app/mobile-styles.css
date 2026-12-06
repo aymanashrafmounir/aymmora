@@ -27,16 +27,6 @@
     display: flex;
   }
 
-  .app-header-actions .btn {
-    min-height: 44px;
-    padding-inline: 9px;
-  }
-
-  .app-header-actions wa-button::part(base) {
-    min-height: 44px;
-    padding-inline: 9px;
-  }
-
   .app-body,
   .app-shell.queue-collapsed .app-body {
     grid-template-columns: minmax(0, 1fr);
@@ -193,10 +183,6 @@
 @media (max-width: 360px) {
   .app-header-actions {
     gap: 4px;
-  }
-
-  .app-header-actions .btn {
-    padding-inline: 6px;
   }
 
   .brand-mark {

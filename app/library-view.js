@@ -1,7 +1,7 @@
 import { els } from './app-dom.js';
 import { state } from './app-state.js';
 import { collectionThumbnail, playlistArtwork } from './collection-artwork.js';
-import { appendArtwork, el, sourceBadge } from './ui-elements.js';
+import { appendArtwork, el, iconButton, sourceBadge } from './ui-elements.js';
 import { icon } from './vendor-ui.js';
 
 function setLibraryTab(tab) {
@@ -39,7 +39,7 @@ export function createLibraryView({ player, buildTrackRow, setView, onCollection
     // Playlists Grid
     els.libraryPlaylistsGrid.innerHTML = '';
     if (state.playlists.length === 0) {
-      els.libraryPlaylistsGrid.appendChild(el('div', 'empty-box', 'No playlists yet. Click New Playlist to create one.'));
+      els.libraryPlaylistsGrid.appendChild(el('div', 'empty-box', 'No playlists yet. Use the plus button to create one.'));
     } else {
       state.playlists.forEach((pl) => {
         const card = el('div', 'media-card');
@@ -62,9 +62,10 @@ export function createLibraryView({ player, buildTrackRow, setView, onCollection
         const sub = el('div', 'card-sub', pl.tracks.length ? `${pl.tracks.length} playable song(s)` : 'Empty playlist');
 
         const footer = el('div', 'card-footer');
-        const openBtn = el('button', 'btn btn-secondary btn-xs', 'Open');
-        openBtn.type = 'button';
-        openBtn.addEventListener('click', () => setView('playlist', pl.id));
+        const openBtn = iconButton('open', `Open ${pl.name}`, (event) => {
+          event.stopPropagation();
+          setView('playlist', pl.id);
+        });
         footer.appendChild(openBtn);
 
         card.append(art, title, sub, footer);
@@ -108,7 +109,7 @@ export function createLibraryView({ player, buildTrackRow, setView, onCollection
 
     if (pl.tracks.length === 0) {
       els.playlistTracksList.appendChild(
-        el('div', 'empty-box', 'This playlist is empty. Click "+ Playlist" on any song on Home or Search to add tracks here.')
+        el('div', 'empty-box', 'This playlist is empty. Use the Add to playlist button on a song to add it here.')
       );
       return;
     }
@@ -116,7 +117,6 @@ export function createLibraryView({ player, buildTrackRow, setView, onCollection
     pl.tracks.forEach((t, idx) => {
       els.playlistTracksList.appendChild(
         buildTrackRow(t, {
-          removeLabel: 'Remove',
           onRemoveFromContext: () => {
             pl.tracks.splice(idx, 1);
             onCollectionsChanged();

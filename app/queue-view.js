@@ -1,7 +1,7 @@
 import { els } from './app-dom.js';
 import { state } from './app-state.js';
 import { updateTransportAvailability } from './player-view.js';
-import { el, sourceBadge } from './ui-elements.js';
+import { el, iconButton, sourceBadge } from './ui-elements.js';
 import { icon } from './vendor-ui.js';
 
 export function renderQueues(player, trackContextMenu) {
@@ -30,6 +30,7 @@ export function renderQueues(player, trackContextMenu) {
       const idxBtn = el('button', 'queue-idx-btn', isCur ? icon('play', { filled: true }) : String(idx + 1));
       idxBtn.type = 'button';
       idxBtn.title = `Play ${item.title}`;
+      idxBtn.setAttribute('aria-label', idxBtn.title);
       idxBtn.addEventListener('click', () => player.loadAndPlayIndex(idx, true));
 
       const meta = el('div', 'queue-meta');
@@ -46,22 +47,14 @@ export function renderQueues(player, trackContextMenu) {
 
       const actions = el('div', 'queue-item-actions');
       const moveGrp = el('div', 'queue-head-btns');
-      const upBtn = el('button', 'q-btn', icon('arrow-up'));
-      upBtn.type = 'button';
-      upBtn.setAttribute('aria-label', 'Move up in queue');
+      const options = { className: 'q-btn icon-action' };
+      const upBtn = iconButton('arrow-up', 'Move up in queue', () => player.moveQueueItem(idx, idx - 1), options);
       upBtn.disabled = idx === 0;
-      upBtn.addEventListener('click', () => player.moveQueueItem(idx, idx - 1));
-
-      const downBtn = el('button', 'q-btn', icon('arrow-down'));
-      downBtn.type = 'button';
-      downBtn.setAttribute('aria-label', 'Move down in queue');
+      const downBtn = iconButton('arrow-down', 'Move down in queue', () => player.moveQueueItem(idx, idx + 1), options);
       downBtn.disabled = idx === state.queue.length - 1;
-      downBtn.addEventListener('click', () => player.moveQueueItem(idx, idx + 1));
       moveGrp.append(upBtn, downBtn);
 
-      const remBtn = el('button', 'q-btn', 'Remove');
-      remBtn.type = 'button';
-      remBtn.addEventListener('click', () => player.removeQueueItem(idx));
+      const remBtn = iconButton('close', `Remove ${item.title} from queue`, () => player.removeQueueItem(idx), options);
 
       actions.append(moveGrp, remBtn);
       card.appendChild(actions);

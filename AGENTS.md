@@ -36,6 +36,7 @@ Aymmora is a music-player PWA with a vanilla HTML, CSS, and JavaScript frontend,
 - Keep the login cookie and server-side session expiry aligned. Active sessions last 90 days and renew after at least seven days have elapsed since the last issue. Logout removes the session and expires the cookie.
 - Keep newer searches and track loads authoritative when earlier requests complete late. Preserve HTTP status and JSON contracts for `/api/health`, `/api/albumaty/search`, `/api/albumaty/tracks/:id`, and `/api/albumaty/artwork/:id`.
 - Keep track context actions in `app/track-context-menu.js` and route them through the same player and library operations as inline controls. Preserve the browser menu outside registered tracks and support the keyboard context-menu command.
+- Use the bundled Lucide icons for compact actions. Give icon-only controls accessible names and hover labels. Keep visible text for navigation, form actions, and menu commands.
 - When adding, renaming, or removing frontend assets, update `APP_SHELL` in `app/sw.js` and increment `CACHE_NAME`. Verify an offline reload after the updated worker has activated. Keep `/api/` requests network-only.
 
 ## Run and verify

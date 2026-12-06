@@ -1,13 +1,12 @@
 import { accountLibrary, requestAccount, restoreLibrary } from './account-library.js';
 import { state, useAccountLibrary } from './app-state.js';
-import { el } from './ui-elements.js';
-import { icon, mountIcons } from './vendor-ui.js';
+import { el, iconButton } from './ui-elements.js';
+import { mountIcons } from './vendor-ui.js';
 
 function mountAccount() {
   const buttons = ['installPwaBtn', 'mobileInstallBtn'].map((id) => {
-    const button = el('button', 'btn btn-ghost btn-xs account-button', icon('user'));
-    button.append('Account');
-    button.type = 'button';
+    const button = iconButton('user', 'Account', null, { className: 'btn btn-ghost icon-action account-button' });
+    button.setAttribute('aria-haspopup', 'dialog');
     document.getElementById(id).before(button);
     return button;
   });

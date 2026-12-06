@@ -3,15 +3,10 @@ import { collectionThumbnail, playlistArtwork } from './collection-artwork.js';
 import { searchKey } from './search-keys.js';
 import { el, sourceBadge } from './ui-elements.js';
 
-export function actionButton(label, classes, action) {
-  const button = el('button', classes, label);
-  button.type = 'button';
-  button.addEventListener('click', action);
-  return button;
-}
-
 export function collectionRow(item, { kind, label }, open) {
-  const button = actionButton('', 'btn btn-secondary search-collection', open);
+  const button = el('button', 'btn btn-secondary search-collection');
+  button.type = 'button';
+  button.addEventListener('click', open);
   const name = el('span', 'search-collection-name', item.name || item.title);
   name.dir = 'auto';
   const artworkUrl = kind === 'playlist'

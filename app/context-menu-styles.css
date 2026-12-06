@@ -18,6 +18,9 @@
 }
 
 .track-context-action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   padding: 8px 10px;
   border: 0;
   border-radius: 5px;
@@ -27,6 +30,10 @@
   font-size: 0.875rem;
   text-align: start;
   cursor: pointer;
+}
+
+.track-context-action .ui-icon {
+  color: var(--text-muted);
 }
 
 .track-context-action:hover,

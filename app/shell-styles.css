@@ -66,10 +66,6 @@
   background: var(--bg-surface);
 }
 
-.app-header .search-submit {
-  border-radius: 20px;
-}
-
 .app-header-actions,
 .header-desktop-actions,
 .header-compact-actions {
@@ -83,9 +79,8 @@
   justify-self: end;
 }
 
-.app-header-actions .btn {
-  min-height: 38px;
-  padding-inline: 12px;
+.app-header-actions .account-button {
+  border-radius: 999px;
 }
 
 wa-button {
@@ -115,8 +110,8 @@ wa-button[variant="brand"]::part(base):hover {
   background: var(--primary-hover);
 }
 
-wa-button.compact-action::part(base) {
-  font-size: .76rem;
+wa-button.icon-action::part(base) {
+  padding: 0;
 }
 
 .header-compact-actions {

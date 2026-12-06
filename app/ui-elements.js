@@ -1,9 +1,20 @@
+import { icon } from './vendor-ui.js';
+
 export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text instanceof Node) node.append(text);
   else if (text !== undefined && text !== null) node.textContent = text;
   return node;
+}
+
+export function iconButton(name, label, action, { className = 'icon-btn icon-action', filled = false } = {}) {
+  const button = el('button', className, icon(name, { filled }));
+  button.type = 'button';
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  if (action) button.addEventListener('click', action);
+  return button;
 }
 
 export function sourceBadge(label) {

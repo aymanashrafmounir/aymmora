@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sonora-pwa-v21';
+const CACHE_NAME = 'sonora-pwa-v22';
 
 const APP_SHELL = [
   './',
