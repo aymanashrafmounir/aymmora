@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en" class="wa-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0e0c" />
+  <meta name="description" content="Aymmora plays music from Albumaty. Search songs and artists, save playlists, and manage your queue." />
+  <title>Aymmora — Music Player</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./vendor-ui.css" />
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./home-styles.css" />
+  <link rel="stylesheet" href="./track-styles.css" />
+  <link rel="stylesheet" href="./search-styles.css" />
+  <link rel="stylesheet" href="./library-styles.css" />
+  <link rel="stylesheet" href="./queue-styles.css" />
+  <link rel="stylesheet" href="./player-styles.css" />
+  <link rel="stylesheet" href="./dialog-styles.css" />
+  <link rel="stylesheet" href="./shell-styles.css" />
+  <link rel="stylesheet" href="./mobile-styles.css" />
+  <link rel="stylesheet" href="./mobile-player-styles.css" />
+  <link rel="stylesheet" href="./context-menu-styles.css" />
+</head>
+<body>
+  <div class="app-shell" data-view="home">
+    <a class="skip-link" href="#mainStage">Skip to content</a>
+    <header class="app-header">
+      <button type="button" class="app-brand" id="brandHomeBtn" aria-label="Aymmora Home">
+        <span class="brand-mark"><img src="./aymmora-logo.webp" alt="" width="1672" height="941" /></span>
+      </button>
+      <form id="searchForm" class="search-form global-search" role="search" autocomplete="off">
+        <span class="search-magnifier" data-icon="search"></span>
+        <input type="search" name="q" id="searchInput" class="search-input" maxlength="120"
+          placeholder="Songs, artists, albums…" aria-label="Search Aymmora" dir="auto" />
+        <button type="submit" class="btn btn-primary search-submit" id="searchSubmitBtn">Search</button>
+      </form>
+      <div class="app-header-actions">
+        <div class="header-desktop-actions"><wa-button class="compact-action" size="small" pill id="installPwaBtn"><span slot="start" data-icon="download"></span>Install</wa-button></div>
+        <div class="header-compact-actions"><wa-button class="compact-action" size="small" pill id="mobileInstallBtn"><span slot="start" data-icon="download"></span>Install</wa-button></div>
+      </div>
+    </header>
+    <!-- Main 3-Pane Body -->
+    <div class="app-body">
+      <!-- Desktop Sidebar -->
+      <aside class="sidebar" aria-label="Primary Navigation">
+        <nav class="nav-list" aria-label="Sections">
+          <button type="button" class="nav-item active" data-nav="home" id="navHome" aria-current="page">
+            <span class="nav-icon" data-icon="home"></span>
+            <span>Home</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="search" id="navSearch">
+            <span class="nav-icon" data-icon="search"></span>
+            <span>Search</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="library" id="navLibrary">
+            <span class="nav-icon" data-icon="library"></span>
+            <span>Your Library</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="liked" id="navLiked">
+            <span class="nav-icon heart-tint" data-icon="heart"></span>
+            <span>Liked Songs</span>
+            <span class="count-pill" id="sidebarLikedCount">0</span>
+          </button>
+          <button type="button" class="nav-item nav-queue" data-nav="queue" id="navQueue">
+            <span class="nav-icon" data-icon="queue"></span><span>Queue</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-playlists-head">
+          <span>Playlists</span>
+          <wa-button class="compact-action" size="small" pill id="sidebarNewPlaylistBtn"><span slot="start" data-icon="plus"></span>New</wa-button>
+        </div>
+        <div class="sidebar-playlists" id="sidebarPlaylists"></div>
+      </aside>
+
+      <!-- Center Main Stage -->
+      <main class="main-stage" id="mainStage" tabindex="-1">
+
+        <!-- HOME VIEW -->
+        <section class="view-panel active" id="viewHome" data-view-panel="home">
+          <section class="mobile-home-shortcuts" aria-labelledby="mobileShortcutsHeading">
+            <h2 id="mobileShortcutsHeading">Quick access</h2>
+            <div id="mobileHomeTiles" class="mobile-home-tiles"></div>
+          </section>
+          <div class="hero-card">
+            <img class="hero-image" src="./sonora-hero.webp" alt="" width="1280" height="476" fetchpriority="high" />
+            <div class="hero-copy">
+              <h1>Listen your way.</h1>
+              <p>Find songs, artists, and albums on Albumaty.</p>
+              <div class="hero-actions">
+                <wa-button variant="brand" appearance="filled" pill id="heroGoSearchBtn"><span slot="start" data-icon="search"></span>Find music</wa-button>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-block" id="recentSection" hidden>
+            <div class="section-head">
+              <div>
+                <h2>Recently Played</h2>
+              </div>
+            </div>
+            <div class="card-grid" id="homeRecentGrid"></div>
+          </div>
+
+        </section>
+
+        <!-- SEARCH VIEW -->
+        <section class="view-panel" id="viewSearch" data-view-panel="search">
+          <div class="search-header" id="searchHeader"><h1>Search</h1></div>
+
+          <div id="searchStatus" class="search-status" role="status">Find songs, artists, saved playlists, or Albumaty albums.</div>
+          <div class="track-list" id="searchResultsList"></div>
+          <button type="button" class="btn btn-secondary btn-sm search-more" id="searchMoreBtn" hidden>Show more results</button>
+        </section>
+
+        <!-- YOUR LIBRARY VIEW -->
+        <section class="view-panel" id="viewLibrary" data-view-panel="library">
+          <div class="section-head library-top">
+            <h1>Your Library</h1>
+            <div class="library-top-actions">
+              <wa-button variant="brand" appearance="filled" size="small" pill id="libNewPlaylistBtn"><span slot="start" data-icon="plus"></span>New Playlist</wa-button>
+            </div>
+          </div>
+
+          <div class="pill-tabs" role="group" aria-label="Library views">
+            <button type="button" class="pill-tab active" data-libtab="playlists" id="libTabPlaylists" aria-pressed="true" aria-controls="libPanelPlaylists">Playlists</button>
+            <button type="button" class="pill-tab" data-libtab="liked" id="libTabLiked" aria-pressed="false" aria-controls="libPanelLiked">Liked Songs</button>
+          </div>
+
+          <div id="libPanelPlaylists" class="lib-panel">
+            <div class="card-grid" id="libraryPlaylistsGrid"></div>
+          </div>
+
+          <div id="libPanelLiked" class="lib-panel" hidden>
+            <div class="collection-banner">
+              <div>
+                <h2>Liked Songs</h2>
+                <p id="libLikedSummary">0 liked songs</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="playAllLikedLibBtn"><span data-icon="play" data-filled></span>Play Liked</button>
+            </div>
+            <div class="track-list" id="libraryLikedList"></div>
+          </div>
+
+        </section>
+
+        <!-- LIKED SONGS VIEW -->
+        <section class="view-panel" id="viewLiked" data-view-panel="liked">
+          <div class="collection-banner liked-banner">
+            <div class="collection-art liked-art" data-icon="heart" data-filled></div>
+            <div class="collection-copy">
+              <span class="hero-kicker">Collection</span>
+              <h1>Liked Songs</h1>
+              <p id="likedViewSummary">0 songs • Saved locally</p>
+              <div class="hero-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="playAllLikedBtn"><span data-icon="play" data-filled></span>Play All</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="queueAllLikedBtn"><span data-icon="plus"></span>Add All to Queue</button>
+              </div>
+            </div>
+          </div>
+          <div class="track-list" id="likedSongsList"></div>
+        </section>
+
+        <!-- PLAYLIST DETAIL VIEW -->
+        <section class="view-panel" id="viewPlaylist" data-view-panel="playlist">
+          <div class="collection-banner">
+            <div class="collection-art playlist-art" id="playlistViewArt" data-icon="music"></div>
+            <div class="collection-copy">
+              <span class="hero-kicker">Playlist</span>
+              <h1 id="playlistViewTitle">Playlist</h1>
+              <p id="playlistViewSummary">0 songs</p>
+              <div class="hero-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="playPlaylistBtn"><span data-icon="play" data-filled></span>Play Playlist</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="queuePlaylistBtn"><span data-icon="plus"></span>Queue All</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="renamePlaylistBtn">Rename</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="deletePlaylistBtn">Delete</button>
+              </div>
+            </div>
+          </div>
+          <div class="track-list" id="playlistTracksList"></div>
+        </section>
+
+        <!-- QUEUE VIEW (shown in main stage on mobile when Queue tab is active) -->
+        <section class="view-panel" id="viewMobileQueue" data-view-panel="queue">
+          <div class="section-head">
+            <div>
+              <h1>Play Queue</h1>
+              <p class="section-sub">Saved locally across reloads</p>
+            </div>
+            <div class="queue-head-btns">
+              <button type="button" class="btn btn-ghost btn-xs" id="mobileShuffleBtn">Shuffle</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="mobileClearBtn">Clear</button>
+            </div>
+          </div>
+          <div class="queue-list" id="mobileQueueList"></div>
+        </section>
+      </main>
+
+      <!-- Desktop Right Queue Panel -->
+      <aside class="queue-sidebar" id="queueSidebar" aria-label="Now playing and queue">
+        <section class="now-playing" aria-labelledby="nowPlayingHeading">
+          <h2 id="nowPlayingHeading">Now playing</h2>
+          <div class="now-playing-art" id="nowPlayingArt" aria-hidden="true"></div>
+          <p class="now-playing-title" id="nowPlayingTitle" dir="auto">Nothing playing</p>
+          <p class="now-playing-artist" id="nowPlayingArtist" dir="auto" hidden></p>
+        </section>
+        <div class="queue-sidebar-head">
+          <div>
+            <h2>Queue <span class="queue-count" id="queueCountLabel">(0)</span></h2>
+          </div>
+          <div class="queue-head-btns">
+            <button type="button" class="btn btn-ghost btn-xs" id="shuffleQueueBtn">Shuffle</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="clearQueueBtn">Clear</button>
+          </div>
+        </div>
+        <div class="queue-list" id="desktopQueueList"></div>
+      </aside>
+    </div>
+
+    <template id="playerShellMount"></template>
+  </div>
+
+  <!-- Add to Playlist Dialog -->
+  <dialog id="playlistPickerDialog" class="modal-dialog">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Add to Playlist</h3>
+        <button type="button" class="icon-btn" id="closePlaylistPickerBtn" aria-label="Close" data-icon="close"></button>
+      </div>
+      <p class="modal-sub" id="pickerTrackLabel"></p>
+      <div class="picker-list" id="pickerPlaylistList"></div>
+      <form id="pickerNewPlaylistForm" class="picker-new-form" autocomplete="off">
+        <input type="text" id="pickerNewNameInput" class="search-input" maxlength="120" placeholder="Or create a new playlist..." aria-label="New playlist name" />
+        <button type="submit" class="btn btn-primary btn-sm">Create &amp; Add</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Create / Rename Playlist Dialog -->
+  <dialog id="createPlaylistDialog" class="modal-dialog">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="createPlaylistTitle">New Playlist</h3>
+        <button type="button" class="icon-btn" id="closeCreatePlaylistBtn" aria-label="Close" data-icon="close"></button>
+      </div>
+      <form id="createPlaylistForm" class="picker-new-form" autocomplete="off">
+        <input type="text" id="createPlaylistNameInput" class="search-input" maxlength="120" placeholder="Playlist name..." aria-label="Playlist name" required />
+        <button type="submit" class="btn btn-primary btn-sm" id="createPlaylistSubmitBtn">Create</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Install App Dialog -->
+  <dialog id="installDialog" class="modal-dialog">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Install Aymmora</h3>
+        <button type="button" class="icon-btn" id="closeInstallDialog" aria-label="Close" data-icon="close"></button>
+      </div>
+      <p class="modal-sub">
+        Install Aymmora on Windows from the browser address bar, or on mobile from Add to Home Screen.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="confirmInstallDialog">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <audio id="audioEl" preload="metadata"></audio>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

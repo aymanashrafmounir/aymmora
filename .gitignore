@@ -1,0 +1,22 @@
+node_modules/
+__pycache__/
+.wrangler/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.log
+
+# Local workspace records and captures.
+/attachments/
+/capture/
+/checks/
+/inbox/
+/investigation.cany/
+/pinned/
+/reference/
+/craft.json
+/feed.json
+/usage.json
+/app/shots/
+/app/mechanics.json

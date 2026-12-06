@@ -1,0 +1,73 @@
+import { albumatyCollectionArtworkUrl } from './catalog.js';
+import { collectionThumbnail, playlistArtwork } from './collection-artwork.js';
+import { searchKey } from './search-keys.js';
+import { el, sourceBadge } from './ui-elements.js';
+
+export function actionButton(label, classes, action) {
+  const button = el('button', classes, label);
+  button.type = 'button';
+  button.addEventListener('click', action);
+  return button;
+}
+
+export function collectionRow(item, { kind, label }, open) {
+  const button = actionButton('', 'btn btn-secondary search-collection', open);
+  const name = el('span', 'search-collection-name', item.name || item.title);
+  name.dir = 'auto';
+  const artworkUrl = kind === 'playlist'
+    ? playlistArtwork(item)
+    : item.artworkUrl || (kind === 'album' ? albumatyCollectionArtworkUrl(kind, item.id) : '');
+  const badge = sourceBadge(label);
+  badge.setAttribute('aria-hidden', 'true');
+  button.setAttribute('aria-label', `${name.textContent} ${label}`);
+  if (item.artistId) button.dataset.artistId = item.artistId;
+  button.append(
+    collectionThumbnail(artworkUrl, kind === 'artist' ? 'artist-thumbnail' : ''),
+    name,
+    badge
+  );
+  return button;
+}
+
+export function renderResultGroups({ container, category, searchTerm, matches, playlists, openPlaylist, openCollection, buildTrackRow }) {
+  const all = category === 'all';
+  const artistOptions = { kind: 'artist', label: 'Artist' };
+  const albumOptions = { kind: 'album', label: 'Albumaty Album' };
+  const heading = (title) => container.append(el('h2', 'search-result-heading', title));
+  const put = (title, items, options, open) => {
+    if (!items.length) return;
+    if (all) heading(title);
+    for (const item of (all ? items.slice(0, 3) : items)) {
+      container.append(collectionRow(item, options, () => open(item)));
+    }
+  };
+
+  if (all && matches?.bestArtist) {
+    heading('Best result');
+    container.append(collectionRow(matches.bestArtist, artistOptions, () => openCollection('artist', matches.bestArtist)));
+    if (matches.tracks.length) heading(`Songs by ${matches.bestArtist.title}`);
+    return;
+  }
+  if (all && matches?.bestTrack) {
+    heading('Best result');
+    container.append(buildTrackRow(matches.bestTrack));
+  }
+  const query = searchKey(searchTerm);
+  if (query && (all || category === 'playlist')) {
+    const saved = playlists.filter((item) => searchKey(item.name).includes(query));
+    put('Playlists', saved, { kind: 'playlist', label: 'Saved Playlist' }, (item) => openPlaylist(item.id));
+  }
+  if (!matches) return;
+  put('Artists', matches.artists, artistOptions, (item) => openCollection('artist', item));
+  put('Albums', matches.albums, albumOptions, (item) => openCollection('album', item));
+  if (all && matches.tracks.length) heading('Songs');
+}
+
+export function resultStatus(matches, pending) {
+  const count = matches.tracks.length + matches.artists.length + matches.albums.length
+    + Number(Boolean(matches.bestTrack));
+  if (pending) return count ? `${count} local results. Checking Albumaty…` : 'Searching Albumaty…';
+  if (matches.unavailable) return count ? `${count} local results. Albumaty is unavailable.` : 'Albumaty search is temporarily unavailable.';
+  if (!navigator.onLine && !count) return 'No matching recordings in the offline catalog.';
+  return count ? `${count} ${count === 1 ? 'result' : 'results'}.` : 'No matches found.';
+}

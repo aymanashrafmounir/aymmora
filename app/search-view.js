@@ -1,0 +1,237 @@
+import { els } from './app-dom.js';
+import { state } from './app-state.js';
+import { renderArtistPlaylists } from './artist-playlists.js';
+import { albumatyCollectionArtworkUrl, loadAlbumatyCollection } from './catalog.js';
+import { collectionThumbnail } from './collection-artwork.js';
+import { createSearchSession } from './search-session.js';
+import { actionButton, renderResultGroups, resultStatus } from './search-results.js';
+import { el } from './ui-elements.js';
+
+const PAGE_SIZE = 24;
+
+const FILTERS = [
+  ['all', 'All'],
+  ['tracks', 'Songs'],
+  ['artist', 'Artists'],
+  ['playlist', 'Playlists'],
+  ['album', 'Albums']
+];
+
+function createSearchFilters(container, onChange) {
+  const group = el('div', 'search-filters');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Search filters');
+  const buttons = FILTERS.map(([value, label]) => {
+    const button = el('button', 'search-filter', label);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(value === 'all'));
+    button.addEventListener('click', () => {
+      if (button.getAttribute('aria-pressed') === 'true') return;
+      for (const filter of buttons) {
+        filter.setAttribute('aria-pressed', String(filter === button));
+      }
+      onChange(value);
+    });
+    group.append(button);
+    return button;
+  });
+  container.append(group);
+}
+
+export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) {
+  let visibleCount = PAGE_SIZE;
+  let pending;
+  let searchTerm = '';
+  let category = 'all';
+  let tracks = [];
+  let matches;
+  let selection;
+  let artist;
+  let searching = false;
+  const session = createSearchSession((result, pending) => {
+    matches = result;
+    searching = pending;
+    if (result.bestArtist && visibleCount === PAGE_SIZE) visibleCount = 8;
+    renderSearchResults();
+  });
+
+  function begin() {
+    pending?.abort();
+    pending = new AbortController();
+    return pending;
+  }
+
+  function signalFor(request) {
+    return AbortSignal.any([request.signal, AbortSignal.timeout(12000)]);
+  }
+
+  function renderSearchResults() {
+    els.searchResultsList.replaceChildren();
+    if (!selection) {
+      renderFilteredResults();
+      return;
+    }
+    if (selection) {
+      renderSelectionHeader();
+      if (selection.kind === 'artist') {
+        if (artist) {
+          els.searchResultsList.append(renderArtistPlaylists(artist, {
+            openAlbum: (item) => openCollection('album', item),
+            openSongs: openArtistSongs
+          }));
+        }
+        els.searchMoreBtn.hidden = true;
+        return;
+      }
+    }
+    appendTrackRows(0);
+  }
+
+  function renderFilteredResults() {
+    renderResultGroups({
+      container: els.searchResultsList, category, searchTerm, matches, playlists: state.playlists,
+      openPlaylist: (id) => setView('playlist', id), openCollection, buildTrackRow
+    });
+    if (matches) els.searchStatus.textContent = resultStatus(matches, searching);
+    appendTrackRows(0);
+  }
+
+  function renderSelectionHeader() {
+    const actions = el('div', 'search-collection-actions');
+    const backLabel = artist && selection.kind !== 'artist' ? 'Back to artist' : 'Back to results';
+    const back = actionButton(backLabel, 'btn btn-ghost btn-xs', backToCollectionList);
+    const title = el('h2', '', selection.item.title);
+    title.dir = 'auto';
+    const artworkUrl = selection.artworkUrl || albumatyCollectionArtworkUrl(selection.kind, selection.item.id);
+    const shape = selection.kind === 'artist' ? 'artist-thumbnail' : '';
+    actions.append(back, collectionThumbnail(artworkUrl, `selection-thumbnail ${shape}`), title);
+    if (selection.kind !== 'artist' && tracks.length) {
+      actions.append(
+        actionButton('Play all', 'btn btn-secondary btn-xs', () => player.playTrackList(tracks, true)),
+        actionButton('Save as playlist', 'btn btn-secondary btn-xs', () => {
+          saveAlbum(selection.item.title, tracks, selection.artworkUrl);
+        })
+      );
+    }
+    els.searchResultsList.append(actions);
+  }
+
+  function backToCollectionList() {
+    pending?.abort();
+    pending = undefined;
+    if (artist && selection.kind !== 'artist') {
+      showArtist();
+    } else {
+      selection = undefined;
+      artist = undefined;
+    }
+    renderSearchResults();
+  }
+
+  function showArtist() {
+    selection = { kind: 'artist', item: artist.item, artworkUrl: artist.artworkUrl };
+    tracks = [];
+    els.searchStatus.textContent = artist.albums.length ? `${artist.albums.length} albums.` : `${artist.tracks.length} songs.`;
+  }
+
+  function openArtistSongs() {
+    selection = {
+      kind: 'songs',
+      item: { title: `${artist.item.title} · All songs` },
+      artworkUrl: artist.artworkUrl
+    };
+    tracks = artist.tracks;
+    visibleCount = PAGE_SIZE;
+    showTrackCount();
+    renderSearchResults();
+  }
+
+  function showTrackCount() {
+    els.searchStatus.textContent = `Tracks found (${tracks.length}).`;
+  }
+
+  function appendTrackRows(start) {
+    const visibleTracks = selection ? tracks : (matches?.tracks || []);
+    els.searchResultsList.append(...visibleTracks.slice(start, visibleCount).map((track) => buildTrackRow(track)));
+    els.searchMoreBtn.hidden = visibleTracks.length <= visibleCount;
+  }
+
+  async function openCollection(kind, item) {
+    session.stop();
+    const request = begin();
+    selection = { kind, item, artworkUrl: item.artworkUrl };
+    if (kind === 'artist') {
+      artist = undefined;
+      const cached = session.catalog()?.directory(item.id);
+      if (cached) {
+        artist = { item, ...cached };
+        showArtist();
+      }
+    }
+    tracks = [];
+    visibleCount = PAGE_SIZE;
+    if (!artist || kind !== 'artist') {
+      els.searchStatus.textContent = kind === 'artist' ? 'Loading artist playlists…' : 'Loading Albumaty tracks…';
+    }
+    renderSearchResults();
+    if (artist && kind === 'artist' && (!navigator.onLine || !item.externalIds?.albumaty)) {
+      pending = undefined;
+      return;
+    }
+    try {
+      const result = await loadAlbumatyCollection(kind, item, signalFor(request));
+      if (pending !== request) return;
+      if (kind === 'artist') {
+        const directory = session.catalog()?.rememberDirectory(item.id, result) || result;
+        artist = { item, ...directory };
+        showArtist();
+      } else {
+        tracks = result.tracks;
+        selection.artworkUrl = item.artworkUrl || result.artworkUrl || undefined;
+        showTrackCount();
+      }
+    } catch {
+      if (pending !== request) return;
+      if (artist && kind === 'artist') showArtist();
+      else els.searchStatus.textContent = 'Could not load this Albumaty collection.';
+    }
+    pending = undefined;
+    renderSearchResults();
+  }
+
+  function runSearch(submit = false) {
+    const query = els.searchInput.value.trim();
+    pending?.abort();
+    pending = undefined;
+    searchTerm = query;
+    selection = undefined;
+    artist = undefined;
+    matches = undefined;
+    tracks = [];
+    visibleCount = PAGE_SIZE;
+    if (query && state.activeView !== 'search') setView('search');
+    if (!query) {
+      els.searchStatus.textContent = 'Find songs, artists, saved playlists, or Albumaty albums.';
+      renderSearchResults();
+    }
+    session.start(query, category, submit);
+  }
+
+  els.searchForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    runSearch(true);
+  });
+  createSearchFilters(els.searchHeader, (value) => {
+    category = value;
+    runSearch(true);
+  });
+  els.searchInput.addEventListener('input', (event) => { if (!event.isComposing) runSearch(); });
+  els.searchInput.addEventListener('compositionend', () => runSearch());
+  els.searchMoreBtn.addEventListener('click', () => {
+    const start = visibleCount;
+    visibleCount += PAGE_SIZE;
+    appendTrackRows(start);
+    els.searchResultsList.querySelectorAll('.row-play-btn')[start]?.focus();
+  });
+  return { renderSearchResults };
+}
