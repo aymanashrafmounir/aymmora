@@ -107,9 +107,12 @@
 
         <!-- SEARCH VIEW -->
         <section class="view-panel" id="viewSearch" data-view-panel="search">
-          <div class="search-header" id="searchHeader"><h1>Search</h1></div>
-
-          <div id="searchStatus" class="search-status" role="status">Find songs, artists, saved playlists, or Albumaty albums.</div>
+          <div class="search-header" id="searchHeader">
+            <div class="search-heading">
+              <h1>Search</h1>
+              <span id="searchStatus" class="search-status" role="status"></span>
+            </div>
+          </div>
           <div class="track-list" id="searchResultsList"></div>
           <button type="button" class="btn btn-secondary btn-sm search-more" id="searchMoreBtn" hidden><span data-icon="more"></span>Show more results</button>
         </section>

@@ -1,7 +1,7 @@
 use crate::albumaty::{CatalogLink, CollectionKind, SearchPage, collection_tracks, valid_id};
 use crate::artist::artist_catalog;
 use crate::problem;
-use crate::search_query::{match_key, search_pages};
+use crate::search_query::{SearchQuery, search_page};
 use serde_json::json;
 use worker::{Response, Result, Url};
 
@@ -66,14 +66,9 @@ pub(crate) async fn handle(url: &Url) -> Result<Response> {
 }
 
 async fn search_collections(kind: CollectionKind, query: &str) -> Result<Response> {
-    let result = search_pages(query, |page| match kind {
-        CollectionKind::Artist => !page.artists.is_empty(),
-        CollectionKind::Album => !page.albums.is_empty(),
-    })
-    .await;
-    match result {
+    match search_page(query).await {
         Ok((mut page, query)) => {
-            rank_collections(&mut page, &match_key(&query));
+            rank_collections(&mut page, &query);
             let items = match kind {
                 CollectionKind::Artist => page.artists,
                 CollectionKind::Album => page.albums,
@@ -84,9 +79,9 @@ async fn search_collections(kind: CollectionKind, query: &str) -> Result<Respons
     }
 }
 
-pub(super) fn rank_collections(page: &mut SearchPage, key: &str) {
+pub(super) fn rank_collections(page: &mut SearchPage, query: &SearchQuery) {
     for links in [&mut page.artists, &mut page.albums] {
-        links.sort_by_key(|link| match_key(&link.title) != key);
+        links.sort_by_key(|link| query.rank(&link.title));
         let mut seen = std::collections::HashSet::new();
         links.retain(|link| seen.insert(link.id.clone()));
         links.truncate(100);

@@ -1,7 +1,13 @@
 /* Search */
-.search-header h1 {
-  margin: 0 0 12px;
-  font-size: 1.45rem;
+.search-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.search-heading h1 {
+  margin: 0;
 }
 
 .search-form {
@@ -83,12 +89,10 @@
 }
 
 .search-status {
-  font-size: 0.85rem;
+  min-inline-size: 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 14px;
 }
 
 .search-more {

@@ -16,12 +16,18 @@
     "ip": "127.0.0.1",
     "port": 8787
   },
+  "vars": {
+    "DEMO_FORM_ID": "1FAIpQLSclxgJVC2_J4hd7jGWHORyTxMqH7reNgm-_hgwkUa1Zj70tLw",
+    "DEMO_FORM_EMAIL_FIELD": "entry.97818280",
+    "DEMO_FORM_NAME_FIELD": "entry.1409461624"
+  },
   "durable_objects": {
     "bindings": [{ "name": "ACCOUNTS", "class_name": "SonoraAccount" }]
   },
   "migrations": [{ "tag": "accounts-v1", "new_sqlite_classes": ["SonoraAccount"] }],
   "ratelimits": [
-    { "name": "ACCOUNT_AUTH_LIMIT", "namespace_id": "908672395", "simple": { "limit": 10, "period": 60 } }
+    { "name": "ACCOUNT_AUTH_LIMIT", "namespace_id": "908672395", "simple": { "limit": 10, "period": 60 } },
+    { "name": "DEMO_REQUEST_LIMIT", "namespace_id": "908672396", "simple": { "limit": 3, "period": 60 } }
   ],
   "observability": {
     "enabled": true,

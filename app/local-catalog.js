@@ -1,17 +1,19 @@
 import { catalogStore } from './catalog-store.js';
 import { albumatyArtworkUrl, restoreAlbumatyTrack } from './catalog.js';
 import { officialDirectory } from './official-catalog.js';
-import { oneEdit, phoneticKey, queryTokens, searchKey, titleAndArtistMatch, versionedQuery } from './search-keys.js';
+import { oneEdit, phoneticKey, queryTokens, searchKey, spellingKey, splitTokens, titleAndArtistMatch, versionedQuery } from './search-keys.js';
 
 const LIMIT = 100;
+const DIRECTORY_MAX_AGE = 15 * 60 * 1000;
 const artistIdentity = (id) => `artist:albumaty:${id}`;
 const recordingIdentity = (id) => `recording:${id}`;
-const names = (value) => [value.title, ...(value.aliases || [])].map(searchKey).filter(Boolean);
+const names = (value, key = searchKey) => [value.title, ...(value.aliases || [])].map(key).filter(Boolean);
 
 export class LocalCatalog {
   #db;
   #artists = new Map();
   #artistNames = new Map();
+  #artistSpellings = new Map();
   #tracks = new Map();
   #trackReferences = new Map();
   #directories = new Map();
@@ -52,10 +54,12 @@ export class LocalCatalog {
     const title = externalIds.albumaty ? value.title.replace(/^[اأإ]غان[يى]\s+/u, '') : value.title;
     const artist = { ...value, title, artistId: id, externalIds };
     this.#artists.set(id, artist);
-    for (const name of new Set(names(artist))) {
-      const entries = this.#artistNames.get(name) || [];
-      entries.push(artist);
-      this.#artistNames.set(name, entries);
+    for (const [index, key] of [[this.#artistNames, searchKey], [this.#artistSpellings, spellingKey]]) {
+      for (const name of new Set(names(artist, key))) {
+        const entries = index.get(name) || [];
+        entries.push(artist);
+        index.set(name, entries);
+      }
     }
     this.#index(id, 'artist', artist);
     return artist;
@@ -104,12 +108,19 @@ export class LocalCatalog {
     return this.#directories.get(id);
   }
 
+  hasFreshDirectory(id) {
+    return Date.now() - (this.directory(id)?.fetchedAt || 0) < DIRECTORY_MAX_AGE;
+  }
+
   recording(id) {
     return this.#tracks.get(id) || this.#tracks.get(this.#trackReferences.get(id));
   }
 
   rememberDirectory(id, directory, cache = true) {
-    const cached = { ...directory, catalogArtist: directory.catalogArtist || this.artist(id) };
+    const cached = {
+      ...directory, fetchedAt: cache ? Date.now() : directory.fetchedAt,
+      catalogArtist: directory.catalogArtist || this.artist(id)
+    };
     this.#transaction(() => this.#addDirectory(id, cached));
     if (cache) catalogStore.cacheDirectory(id, cached).catch(() => {});
     return this.directory(id);
@@ -123,10 +134,35 @@ export class LocalCatalog {
     return result;
   }
 
+  artistInQuery(query) {
+    const { spelling } = versionedQuery(query);
+    const words = splitTokens(spelling);
+    for (let length = words.length - 1; length >= 2; length--) {
+      const candidates = [words.slice(0, length), words.slice(-length)]
+        .map((part) => part.join(' '))
+        .flatMap((name) => this.#artistSpellings.get(name) ?? this.#artistNames.get(searchKey(name)) ?? []);
+      const artists = new Set(candidates);
+      if (artists.size) return artists.size === 1 ? candidates[0] : null;
+    }
+    return null;
+  }
+
   find(query) {
-    const { phrase, variant } = versionedQuery(query);
-    const tokens = queryTokens(phrase);
+    const { phrase, spelling, variant } = versionedQuery(query);
+    const tokens = splitTokens(phrase);
     if (!tokens.length) return { artists: [], tracks: [], bestArtist: null, bestTrack: null };
+    const compatibleArtists = variant ? [] : this.#artistNames.get(phrase) ?? [];
+    const originalArtists = variant ? [] : this.#artistSpellings.get(spelling) ?? [];
+    const exactTitles = originalArtists.filter((artist) => spellingKey(artist.title) === spelling);
+    const preferredArtists = [exactTitles, originalArtists, compatibleArtists].find((group) => group.length) ?? [];
+    if (preferredArtists.length === 1) {
+      const [bestArtist] = preferredArtists;
+      const artists = [bestArtist, ...compatibleArtists.filter((artist) => artist !== bestArtist)];
+      return {
+        artists, tracks: this.directory(bestArtist.id)?.tracks || [],
+        bestArtist, bestTrack: null, matchedArtist: true
+      };
+    }
     const terms = tokens.map((token) => {
       const sound = phoneticKey(token);
       return sound.length >= 2 && sound !== token
@@ -137,16 +173,13 @@ export class LocalCatalog {
       'SELECT identity FROM entries WHERE entries MATCH ? AND kind = ? ORDER BY bm25(entries,0,0,6,2,.25) LIMIT ?',
       [terms, kind, limit]
     );
-    const artists = findIds('artist', 80).map((id) => this.#artists.get(id));
-    const priority = (artist) => Number(!names(artist).some((name) => name.startsWith(phrase))) * 2
+    const priority = (artist) => Number(!names(artist, spellingKey).some((name) => name.startsWith(spelling))) * 4
+      + Number(!names(artist).some((name) => name.startsWith(phrase))) * 2
       + Number(!this.directory(artist.id));
-    artists.sort((left, right) => priority(left) - priority(right));
-    const exactArtist = !variant && this.#artistNames.get(phrase);
-    const bestArtist = exactArtist?.length === 1 ? exactArtist[0] : null;
-    if (bestArtist) {
-      return { artists: [bestArtist], tracks: this.directory(bestArtist.id)?.tracks || [],
-        bestArtist, bestTrack: null };
-    }
+    const artists = findIds('artist', 80).map((id) => this.#artists.get(id))
+      .map((artist) => ({ artist, rank: priority(artist) }))
+      .sort((left, right) => left.rank - right.rank)
+      .map(({ artist }) => artist);
     if (!artists.length && !variant) {
       artists.push(...[...this.#artists.values()].filter((artist) => names(artist).some((name) => oneEdit(phrase, name))).slice(0, 8));
     }
@@ -165,10 +198,22 @@ export class LocalCatalog {
       const artist = track.artistId && this.artist(track.artistId);
       return artist && titleAndArtistMatch(tokens, names(track), names(artist));
     });
-    const exact = tracks.filter((track) => names(track).includes(phrase));
-    const ordered = [...new Map([...qualified, ...exact, ...tracks].map((track) => [track.recordingId, track])).values()];
-    const bestTrack = qualified[0] || (exact.length === 1 ? exact[0] : null);
-    return { artists, tracks: ordered, bestArtist: null, bestTrack };
+    const exact = tracks.filter((track) => spellingKey(track.title) === spelling);
+    const exactAliases = tracks.filter((track) => names(track, spellingKey).includes(spelling));
+    const compatible = tracks.filter((track) => names(track).includes(phrase));
+    const originalTokens = splitTokens(spelling);
+    const exactQualified = qualified.filter((track) => {
+      const artist = this.artist(track.artistId);
+      return titleAndArtistMatch(originalTokens, names(track, spellingKey), names(artist, spellingKey), true);
+    });
+    const groups = [exact, exactQualified, exactAliases, qualified, compatible, tracks];
+    const ordered = [...new Map(groups.flat().map((track) => [track.recordingId, track])).values()];
+    const preferred = groups.slice(0, -1).find((group) => group.length);
+    const bestTrack = preferred?.length === 1 ? preferred[0] : null;
+    return {
+      artists, tracks: ordered, bestArtist: null, bestTrack,
+      matchedArtist: Boolean(preferredArtists.length), matchedTrack: Boolean(preferred)
+    };
   }
 }
 

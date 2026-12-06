@@ -175,7 +175,8 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
       els.searchStatus.textContent = kind === 'artist' ? 'Loading artist playlists…' : 'Loading Albumaty tracks…';
     }
     renderSearchResults();
-    if (artist && kind === 'artist' && (!navigator.onLine || !item.externalIds?.albumaty)) {
+    if (artist && kind === 'artist' && (!navigator.onLine || !item.externalIds?.albumaty ||
+        session.catalog()?.hasFreshDirectory(item.id))) {
       pending = undefined;
       return;
     }
@@ -212,7 +213,7 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
     visibleCount = PAGE_SIZE;
     if (query && state.activeView !== 'search') setView('search');
     if (!query) {
-      els.searchStatus.textContent = 'Find songs, artists, saved playlists, or Albumaty albums.';
+      els.searchStatus.textContent = '';
       renderSearchResults();
     }
     session.start(query, category, submit);

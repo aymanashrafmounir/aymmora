@@ -52,7 +52,13 @@ async fn route(mut req: Request, env: &Env, url: &Url) -> Result<Response> {
 
     let secure = url.scheme() == "https";
     let (username, request) = match (method, path) {
-        (Method::Post, "/api/account/register" | "/api/account/login") => {
+        (Method::Post, "/api/account/demo") => {
+            let Some(submission) = body(&mut req, 2048).await? else {
+                return problem(400, "Enter a valid email address for the demo request");
+            };
+            return crate::demo_requests::send(submission, env, req.headers()).await;
+        }
+        (Method::Post, "/api/account/login") => {
             let Some(credentials) = body::<Credentials>(&mut req, 2048).await? else {
                 return problem(400, "Enter a username and password");
             };
@@ -74,12 +80,7 @@ async fn route(mut req: Request, env: &Env, url: &Url) -> Result<Response> {
             {
                 return problem(429, "Too many attempts. Try again in a minute");
             }
-            let request = if path.ends_with("/register") {
-                AccountRequest::Register { password }
-            } else {
-                AccountRequest::Login { password }
-            };
-            (username, request)
+            (username, AccountRequest::Login { password })
         }
         (Method::Get, ACCOUNT) => {
             let Some((username, token)) = session(&req)? else {

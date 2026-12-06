@@ -1,7 +1,7 @@
 import { catalogStore } from './catalog-store.js';
 import { apiOrigin, isAlbumatyTrack, loadAlbumatyTrack } from './catalog.js';
 import { loadLocalCatalog } from './local-catalog.js';
-import { searchKey } from './search-keys.js';
+import { recordingMatchKey } from './search-keys.js';
 import { el } from './ui-elements.js';
 
 const supported = 'audio/*,.mp3,.m4a,.aac,.ogg,.opus,.flac,.wav';
@@ -41,9 +41,10 @@ export async function saveOfflineAudio(track, file) {
   const catalog = await loadLocalCatalog().catch(() => null);
   const recording = catalog?.recording(track.id) || track;
   const artist = catalog?.artist(recording.artistId);
-  const titles = [recording.title, ...(recording.aliases || [])].map(searchKey);
-  const artists = [track.artist, recording.artist, artist?.title, ...(artist?.aliases || [])].map(searchKey);
-  if (!common.title || !common.artist || !titles.includes(searchKey(common.title)) || !artists.includes(searchKey(common.artist))) {
+  const titles = [recording.title, ...(recording.aliases || [])].map(recordingMatchKey);
+  const artists = [track.artist, recording.artist, artist?.title, ...(artist?.aliases || [])].map(recordingMatchKey);
+  if (!common.title || !common.artist ||
+      !titles.includes(recordingMatchKey(common.title)) || !artists.includes(recordingMatchKey(common.artist))) {
     throw new Error('The file tags must match this song and artist.');
   }
   let expectedDuration = recording.duration || track.duration;

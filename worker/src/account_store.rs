@@ -1,5 +1,5 @@
 use crate::account_types::{AccountCommand, AccountRequest, LibraryUpdate, SavedLibrary};
-use crate::password::{hash_password, hash_token, hex, random_bytes, verify_password};
+use crate::password::{hash_token, hex, random_bytes, verify_password};
 use crate::problem;
 use serde::Deserialize;
 use serde_json::json;
@@ -52,19 +52,6 @@ impl DurableObject for SonoraAccount {
         }
         let username = &account.username;
         match account.request {
-            AccountRequest::Register { password } => {
-                if password_record(&sql)?.is_some() {
-                    return problem(409, "This username is already in use");
-                }
-                let salt = hex(&random_bytes::<16>()?);
-                let digest = hash_password(&password, &salt)?;
-                let library = serde_json::to_string(&SavedLibrary::default())?;
-                sql.exec(
-                    "INSERT INTO account (id, salt, digest, library) VALUES (1, ?, ?, ?)",
-                    vec![salt.into(), digest.into(), library.into()],
-                )?;
-                start_session(&sql, username, account.secure, 201)
-            }
             AccountRequest::Login { password } => {
                 let record = password_record(&sql)?;
                 let (salt, digest) = record.as_ref().map_or(

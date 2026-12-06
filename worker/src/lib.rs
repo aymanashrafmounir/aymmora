@@ -5,6 +5,7 @@ mod albumaty;
 mod artist;
 mod artwork;
 mod collections;
+mod demo_requests;
 mod password;
 mod recordings;
 mod search;

@@ -18,13 +18,13 @@ ARTISTS = {
     AMR: ["عمرو دياب", "عمرو ديـاب", "Amr Diab", "3amr diab"],
     SHERINE: ["شيرين", "Sherine", "Shereen"],
     "artist:albumaty:152": ["Nancy Ajram", "Nancy 3ajram"],
-    "artist:albumaty:144": ["محمد منير", "Mo7amed Monir"],
+    "artist:albumaty:144": ["محمد منير", "مُحَمَّد\u200f مُنِير", "Mo7amed Monir"],
     "artist:albumaty:13": ["Angham"],
-    "artist:albumaty:1006": ["عبير نعمة", "3abeer Nehme"],
+    "artist:albumaty:1006": ["عبير نعمة", "عبير نعمه", "3abeer Nehme"],
 }
 TITLES = [
     "تملي معاك عمرو دياب", "تملى معاك", "Tamally Maak Amr Diab",
-    "تملي Amr Diab", "عمرو دياب Tamally Maak", "Amr Tamally Diab Maak",
+    "تملي Amr Diab", "عمرو دياب Tamally Maak", "Amr Tamally Diab Maak", "تملى معاک",
 ]
 
 
@@ -73,12 +73,50 @@ async def main():
         await expect(recording).to_have_count(0)
         await field.fill("Amr Diab")
         await expect(artist(AMR)).to_have_count(1)
+        await verify_spelling_order(page)
         await verify_timing(page, calls)
         await verify_latest_query(page, field, artist)
         await verify_live_variant(page, field, rows, recording)
+        await verify_artist_lookup_budget(page, field, rows)
         await verify_offline(page, context, field, artist, rows, recording)
-        print("Verified artist and recording identities, disambiguation, variants, stale requests and offline playback.")
+        print("Verified Arabic spelling order, identities, request limits, stale requests and offline playback.")
         await browser.close()
+
+
+async def verify_spelling_order(page):
+    await page.evaluate("""async () => {
+      const [{ LocalCatalog }, { default: sqliteInit }, { searchKey }] = await Promise.all([
+        import('./local-catalog.js'), import('./catalog-sqlite.js'), import('./search-keys.js')
+      ]);
+      for (const [expected, variant] of [
+        ['حاجة غريبة', 'حاجه غريبه'], ['على الهوا', 'علي الهواء'], ['محمد فؤاد', 'محمد فواد'],
+        ['كلام عينيه', 'کلام عینیه'], ['إيمان', 'ايمان'], ['رئيس', 'رييس'], ['3amr', '٣amr']
+      ]) {
+        if (searchKey(expected) !== searchKey(variant)) throw new Error(variant);
+      }
+      const sqlite = await sqliteInit();
+      const db = new sqlite.oo1.DB(':memory:');
+      try {
+        const catalog = new LocalCatalog(db, {
+          artists: [{id: '90101', title: 'منة'}, {id: '90102', title: 'منه', aliases: ['منة']}], directories: {}
+        });
+        catalog.merge({ artists: [], songs: { tracks: [
+          {id: 'albumaty-90111', title: 'نور الحياة', artistId: '90101'},
+          {id: 'albumaty-90112', title: 'نور الحياه', aliases: ['نور الحياة'], artistId: '90102'}
+        ] } });
+        for (const [typed, artistId, song, trackId] of [
+          ['منة', '90101', 'نور الحياة', 'albumaty-90111'],
+          ['منه', '90102', 'نور الحياه', 'albumaty-90112']
+        ]) {
+          const artistResult = catalog.find(typed);
+          const songResult = catalog.find(song);
+          if (artistResult.bestArtist?.id !== artistId || new Set(artistResult.artists.map(a => a.id)).size !== 2)
+            throw new Error('Artists with similar spellings were reordered or merged');
+          if (songResult.bestTrack?.id !== trackId || new Set(songResult.tracks.map(t => t.id)).size !== 2)
+            throw new Error('Recordings with similar spellings were reordered or merged');
+        }
+      } finally { db.close(); }
+    }""")
 
 
 async def verify_timing(page, calls):
@@ -142,6 +180,33 @@ async def verify_live_variant(page, field, rows, recording):
     await expect(rows.locator(".track-row").first).to_have_attribute("data-recording-id", "recording:albumaty-99999999")
     await expect(recording).to_have_count(0)
     await page.unroute(pattern, live_release)
+
+
+async def verify_artist_lookup_budget(page, field, rows):
+    requests = []
+    pattern = "**/api/albumaty/{search,collections}/**"
+    search = "**/api/albumaty/search?*"
+
+    async def directory(route):
+        requests.append(route.request.url)
+        await route.fulfill(json={"tracks": [
+            {"id": "99999998", "title": "صوت الحياة", "artist": "تامر حسنى", "artistId": "71"}
+        ], "albums": []})
+
+    await page.route(pattern, directory)
+    await page.route(search, directory)
+    try:
+        await field.fill("صوت الحياه تامر حسني")
+        found = rows.locator('[data-track-id="albumaty-99999998"]')
+        await expect(found).to_have_count(1)
+        assert len(requests) == 1 and requests[0].endswith("/collections/artist/71"), requests
+        await field.fill("تامر حسنى صوت الحياة")
+        await expect(found).to_have_count(1)
+        await page.wait_for_timeout(450)
+        assert len(requests) == 1, requests
+    finally:
+        await page.unroute(search, directory)
+        await page.unroute(pattern, directory)
 
 
 async def verify_offline(page, context, field, artist, rows, recording):

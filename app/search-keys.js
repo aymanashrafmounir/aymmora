@@ -1,8 +1,23 @@
-export function searchKey(value = '') {
-  return value.normalize('NFKD').toLowerCase()
-    .replace(/\p{M}|\u0640/gu, '')
-    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+export function spellingKey(value = '') {
+  return value.normalize('NFKC').toLowerCase()
+    .replace(/\p{Script=Latin}+/gu, (part) => part.normalize('NFD'))
+    .replace(/\p{M}|\p{Cf}|\u0640/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function foldArabic(spelling) {
+  return spelling.replace(/[أإآٱ]/g, 'ا').replace(/[ةۀہ]/g, 'ه')
+    .replace(/[ىیئ]/g, 'ي').replace(/ؤ/g, 'و').replace(/ک/g, 'ك')
+    .replace(/(?<=\p{Script=Arabic})ء(?= |$)/gu, '')
+    .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0x0f));
+}
+
+export function searchKey(value) {
+  return foldArabic(spellingKey(value));
+}
+
+export function recordingMatchKey(value) {
+  return spellingKey(value).replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 }
 
 const roman = {
@@ -21,8 +36,10 @@ export function phoneticKey(value) {
 }
 
 export function queryTokens(value) {
-  return searchKey(value).split(' ').filter(Boolean).slice(0, 12);
+  return splitTokens(searchKey(value));
 }
+
+export const splitTokens = (phrase) => phrase.split(' ').filter(Boolean).slice(0, 12);
 
 export function oneEdit(left, right) {
   if (Math.min(left.length, right.length) < 4 || Math.abs(left.length - right.length) > 1) return false;
@@ -35,19 +52,20 @@ export function oneEdit(left, right) {
   return left.length < right.length ? left.slice(at) === right.slice(at + 1) : left.slice(at + 1) === right.slice(at);
 }
 
-export function titleAndArtistMatch(tokens, titles, artists) {
+export function titleAndArtistMatch(tokens, titles, artists, strict = false) {
   return artists.some((artist) => {
     const rest = [...tokens];
-    if (!queryTokens(artist).every((name) => {
-      const index = rest.findIndex((word) => word === name || phoneticKey(word) === phoneticKey(name));
+    if (!splitTokens(artist).every((name) => {
+      const sound = phoneticKey(name);
+      const index = rest.findIndex((word) => word === name || (!strict && sound.length >= 2 && phoneticKey(word) === sound));
       if (index < 0) return false;
       rest.splice(index, 1);
       return true;
     })) return false;
     return rest.length > 0 && titles.some((title) => {
-      const words = queryTokens(title);
+      const words = splitTokens(title);
       return rest.every((token) => {
-        const index = words.findIndex((word) => word.startsWith(token) || oneEdit(token, word));
+        const index = words.findIndex((word) => word.startsWith(token) || (!strict && oneEdit(token, word)));
         if (index < 0) return false;
         words.splice(index, 1);
         return true;
@@ -56,15 +74,15 @@ export function titleAndArtistMatch(tokens, titles, artists) {
   });
 }
 
-const live = /(?:^| )(?:live|لايف|حفله|حفلات)(?= |$)/g;
+const live = /(?:^| )(?:live|لايف|حفل[هة]|حفلات)(?= |$)/g;
 const remix = /(?:^| )(?:remix|ريمكس)(?= |$)/g;
 const cover = /(?:^| )(?:cover|كوفر)(?= |$)/g;
 
 export function versionedQuery(value) {
-  const phrase = searchKey(value);
+  const spelling = spellingKey(value);
   for (const [variant, pattern] of [['live', live], ['remix', remix], ['cover', cover]]) {
-    const title = phrase.replace(pattern, ' ').replace(/\s+/g, ' ').trim();
-    if (title !== phrase) return { phrase: title, variant };
+    const title = spelling.replace(pattern, ' ').replace(/\s+/g, ' ').trim();
+    if (title !== spelling) return { spelling: title, phrase: foldArabic(title), variant };
   }
-  return { phrase, variant: '' };
+  return { spelling, phrase: foldArabic(spelling), variant: '' };
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sonora-pwa-v22';
+const CACHE_NAME = 'sonora-pwa-v25';
 
 const APP_SHELL = [
   './',
@@ -25,6 +25,7 @@ const APP_SHELL = [
   './storage.js',
   './account-library.js',
   './account-view.js',
+  './account-dialog.js',
   './app-dom.js',
   './app-state.js',
   './artist-playlists.js',

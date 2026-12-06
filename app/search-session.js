@@ -1,6 +1,6 @@
-import { searchCatalog } from './catalog.js';
+import { loadAlbumatyCollection, searchCatalog } from './catalog.js';
 import { loadLocalCatalog } from './local-catalog.js';
-import { searchKey, versionedQuery } from './search-keys.js';
+import { spellingKey, versionedQuery } from './search-keys.js';
 
 const DEBOUNCE_MS = 400;
 const CACHE_MS = 180_000;
@@ -24,58 +24,84 @@ export function createSearchSession(onResults) {
     if (!catalog || category === 'album' || category === 'playlist') return blank();
     const hits = catalog.find(query);
     return category === 'artist' ? { ...hits, tracks: [], bestTrack: null }
-      : category === 'tracks' ? { ...hits, artists: [], bestArtist: null } : { ...blank(), ...hits };
+      : category === 'tracks' ? { ...hits, artists: [], bestArtist: null, directoryArtist: hits.bestArtist }
+      : { ...blank(), ...hits };
   }
 
-  function combine(request, remote) {
-    const hits = local(request.query, request.category);
-    if (hits.bestArtist && request.category === 'all') {
+  function combine(hits, category, remote) {
+    if (hits.bestArtist && category === 'all') {
       const songs = remote?.songs.tracks.filter((track) =>
         track.artistId === hits.bestArtist.artistId || track.artistId === hits.bestArtist.id) || [];
       return { ...hits, tracks: mergeRows(hits.tracks, songs, 'recordingId'), unavailable: remote?.unavailable };
     }
     const tracks = mergeRows(hits.tracks, remote?.songs.tracks || [], 'recordingId');
     const artists = mergeRows(hits.artists, remote?.artists || [], 'artistId');
-    const bestTrack = request.category === 'all' ? hits.bestTrack : null;
+    const bestTrack = category === 'all' ? hits.bestTrack : null;
     return {
       ...hits, bestTrack, artists, albums: remote?.albums || [], unavailable: remote?.unavailable,
       tracks: tracks.filter((track) => !bestTrack || (track.recordingId || track.id) !== (bestTrack.recordingId || bestTrack.id))
     };
   }
 
-  function hasCoverage(request) {
+  function hasCoverage(hits, category) {
+    if (category === 'artist') return hits.matchedArtist;
+    if (category === 'all' && hits.matchedArtist && !hits.bestArtist) return true;
+    const artist = hits.bestArtist ?? hits.directoryArtist;
+    return Boolean(hits.matchedTrack || (artist && (!artist.externalIds.albumaty || hits.tracks.length >= 6)));
+  }
+
+  function showLocal(request) {
     const hits = local(request.query, request.category);
-    if (request.category === 'artist') return Boolean(hits.bestArtist);
-    return Boolean(hits.bestTrack || (hits.bestArtist &&
-      (!hits.bestArtist.externalIds.albumaty || hits.tracks.length >= 6)));
+    const waiting = navigator.onLine && !hasCoverage(hits, request.category);
+    onResults(combine(hits, request.category), waiting);
+  }
+
+  async function fetchArtist(request, artist, signal) {
+    if (!catalog.hasFreshDirectory(artist.id)) {
+      try {
+        const directory = await loadAlbumatyCollection('artist', artist, signal);
+        if (request !== active) return;
+        catalog.rememberDirectory(artist.id, directory);
+      } catch {
+        if (request !== active) return;
+        const hits = local(request.query, request.category);
+        onResults({ ...combine(hits, request.category), unavailable: true }, false);
+        return;
+      }
+    }
+    onResults(combine(local(request.query, request.category), request.category), false);
   }
 
   async function fetchMissing(request) {
     await ready;
     if (request !== active) return;
-    if (!navigator.onLine || hasCoverage(request)) {
-      onResults(combine(request), false);
+    const { query, category } = request;
+    const hits = local(query, category);
+    if (!navigator.onLine || hasCoverage(hits, category)) {
+      onResults(combine(hits, category), false);
       return;
     }
-    const key = `${request.category}/${searchKey(request.query)}`;
+    const key = `${category}/${spellingKey(query)}`;
     if (cache.has(key) && Date.now() - cache.get(key).at < CACHE_MS) {
-      onResults(combine(request, cache.get(key).result), false);
+      onResults(combine(hits, category, cache.get(key).result), false);
       return;
     }
     cancel = new AbortController();
     const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(12000)]);
-    const { bestArtist } = local(request.query, request.category);
-    const upstreamQuery = bestArtist ? (bestArtist.albumatyName || bestArtist.title) : request.query;
-    let result = await searchCatalog(upstreamQuery, request.category, signal);
+    if (category === 'all' || category === 'tracks') {
+      const artist = hits.bestArtist ?? hits.directoryArtist ?? catalog?.artistInQuery(query);
+      if (artist?.externalIds.albumaty) return fetchArtist(request, artist, signal);
+    }
+    let result = await searchCatalog(query, category, signal);
     if (request !== active) return;
-    const { variant } = versionedQuery(request.query);
+    const { variant } = versionedQuery(query);
     if (variant) result.songs.tracks = result.songs.tracks.filter((track) => versionedQuery(track.title).variant === variant);
     if (catalog) result = catalog.merge(result);
     if (!result.unavailable) {
       if (cache.size >= 32) cache.delete(cache.keys().next().value);
       cache.set(key, { at: Date.now(), result });
     }
-    onResults(combine(request, result), false);
+    onResults(combine(local(query, category), category, result), false);
   }
 
   function start(query, category, submit) {
@@ -83,11 +109,8 @@ export function createSearchSession(onResults) {
     if (!query) return;
     const request = { query, category };
     active = request;
-    const waiting = navigator.onLine && !hasCoverage(request);
-    onResults(combine(request), waiting);
-    ready.then(() => {
-      if (request === active) onResults(combine(request), navigator.onLine && !hasCoverage(request));
-    });
+    showLocal(request);
+    if (!catalog) ready.then(() => { if (request === active) showLocal(request); });
     timer = setTimeout(() => fetchMissing(request), submit ? 0 : DEBOUNCE_MS);
   }
 

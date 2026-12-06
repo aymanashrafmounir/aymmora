@@ -82,9 +82,6 @@ pub(crate) struct Credentials {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub(crate) enum AccountRequest {
-    Register {
-        password: String,
-    },
     Login {
         password: String,
     },

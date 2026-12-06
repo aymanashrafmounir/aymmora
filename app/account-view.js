@@ -1,68 +1,28 @@
 import { accountLibrary, requestAccount, restoreLibrary } from './account-library.js';
+import { mountAccount } from './account-dialog.js';
 import { state, useAccountLibrary } from './app-state.js';
-import { el, iconButton } from './ui-elements.js';
-import { mountIcons } from './vendor-ui.js';
-
-function mountAccount() {
-  const buttons = ['installPwaBtn', 'mobileInstallBtn'].map((id) => {
-    const button = iconButton('user', 'Account', null, { className: 'btn btn-ghost icon-action account-button' });
-    button.setAttribute('aria-haspopup', 'dialog');
-    document.getElementById(id).before(button);
-    return button;
-  });
-  const dialog = el('dialog', 'modal-dialog');
-  dialog.setAttribute('aria-labelledby', 'account-title');
-  dialog.innerHTML = `
-    <div class="modal-card">
-      <div class="modal-head">
-        <h3 id="account-title">Account</h3>
-        <button type="button" class="icon-btn" data-close aria-label="Close account dialog" data-icon="close"></button>
-      </div>
-      <div class="modal-body account-body">
-        <form data-auth class="account-form">
-          <label>Username<input class="search-input" name="username" required minlength="3" maxlength="32"
-            pattern="[A-Za-z0-9_\\-]{3,32}" autocomplete="username" autocapitalize="none"></label>
-          <label>Password<input class="search-input" name="password" type="password" required minlength="12"
-            maxlength="128" autocomplete="current-password"></label>
-          <div class="account-actions">
-            <button type="submit" class="btn btn-primary" data-submit>Sign in</button>
-            <button type="button" class="btn btn-ghost" data-switch>Create account</button>
-          </div>
-          <p class="section-sub">Your Albumaty likes and playlists sync across devices.</p>
-        </form>
-        <div data-member hidden>
-          <p data-user></p>
-          <button type="button" class="btn btn-secondary" data-logout>Sign out</button>
-        </div>
-        <p data-status role="status" hidden></p>
-      </div>
-    </div>`;
-  mountIcons(dialog);
-  const notice = el('p', 'account-sync-notice');
-  notice.setAttribute('role', 'status');
-  notice.hidden = true;
-  document.body.append(dialog, notice);
-  return { dialog, buttons, notice };
-}
 
 export function createAccountView({ onChange }) {
   const { dialog, buttons, notice } = mountAccount();
   const form = dialog.querySelector('[data-auth]');
+  const demo = dialog.querySelector('[data-demo]');
   const member = dialog.querySelector('[data-member]');
-  const user = dialog.querySelector('[data-user]');
+  const title = dialog.querySelector('#account-title');
+  const description = dialog.querySelector('[data-description]');
   const status = dialog.querySelector('[data-status]');
-  const submit = dialog.querySelector('[data-submit]');
-  const switchMode = dialog.querySelector('[data-switch]');
+  const requestDemo = dialog.querySelector('[data-request-demo]');
+  const back = dialog.querySelector('[data-back]');
   const logout = dialog.querySelector('[data-logout]');
-  let mode = 'login';
+  const busyControls = [form.querySelector('[type="submit"]'), demo.querySelector('[type="submit"]'), requestDemo, back, logout];
+  let demoOpen = false;
   let busy = false;
   let revision = 0;
   let synced = '';
   let flight;
 
-  function message(text) {
+  function message(text, success = false) {
     status.textContent = text;
-    status.hidden = !text;
+    status.classList.toggle('success', success);
   }
 
   function notify(text) {
@@ -72,13 +32,19 @@ export function createAccountView({ onChange }) {
 
   function setBusy(value) {
     busy = value;
-    submit.disabled = switchMode.disabled = logout.disabled = value;
+    for (const control of busyControls) control.disabled = value;
   }
 
   function showMember() {
-    form.hidden = Boolean(state.accountName);
-    member.hidden = !state.accountName;
-    user.textContent = state.accountName ? `Signed in as ${state.accountName}` : '';
+    const signedIn = Boolean(state.accountName);
+    form.hidden = signedIn || demoOpen;
+    demo.hidden = signedIn || !demoOpen;
+    member.hidden = !signedIn;
+    back.hidden = demo.hidden;
+    title.textContent = signedIn ? 'Your account' : demoOpen ? 'Request a demo' : 'Sign in';
+    description.textContent = signedIn ? `Signed in as ${state.accountName}.`
+      : demoOpen ? 'Leave your email and we’ll be in touch.'
+      : 'Sync your playlists and liked songs across devices.';
     buttons.forEach((button) => {
       button.title = state.accountName ? `Account: ${state.accountName}` : 'Sign in to Aymmora';
     });
@@ -145,41 +111,51 @@ export function createAccountView({ onChange }) {
     return flight ?? Promise.resolve(true);
   }
 
-  function setMode(value) {
-    mode = value;
-    const register = mode === 'register';
-    submit.textContent = register ? 'Create account' : 'Sign in';
-    switchMode.textContent = register ? 'Back to sign in' : 'Create account';
-    form.elements.password.autocomplete = register ? 'new-password' : 'current-password';
+  function openDemo(value) {
+    demoOpen = value;
     message('');
+    showMember();
+    (value ? demo.elements.email : form.elements.username).focus();
   }
 
   buttons.forEach((button) => button.addEventListener('click', () => {
-    setMode('login');
+    demoOpen = false;
+    message('');
     showMember();
     dialog.showModal();
     if (state.accountName) sync();
   }));
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
-  switchMode.addEventListener('click', () => setMode(mode === 'login' ? 'register' : 'login'));
+  dialog.addEventListener('close', () => { form.elements.password.value = ''; });
+  requestDemo.addEventListener('click', () => openDemo(true));
+  back.addEventListener('click', () => openDemo(false));
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     message('');
-    const prior = mode === 'register' ? accountLibrary(state) : null;
     try {
       const credentials = Object.fromEntries(new FormData(form));
-      applyAccount(await requestAccount(`/${mode}`, 'POST', credentials));
-      if (prior && (prior.likedTracks.length || prior.playlists.length)) {
-        Object.assign(state, restoreLibrary(prior));
-        onChange();
-        await sync();
-      }
+      applyAccount(await requestAccount('/login', 'POST', credentials));
       form.reset();
       dialog.close();
     } catch (error) {
       message(error.status ? error.message : 'Could not connect to your account.');
+    } finally {
+      setBusy(false);
+    }
+  });
+  demo.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    message('Sending your request…');
+    try {
+      await requestAccount('/demo', 'POST', Object.fromEntries(new FormData(demo)));
+      demo.reset();
+      message('Demo request sent. We’ll reply by email.', true);
+    } catch (error) {
+      message(error.status ? error.message : 'Could not send your request. Please try again.');
     } finally {
       setBusy(false);
     }

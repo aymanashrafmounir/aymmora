@@ -1,6 +1,6 @@
 import { albumatyCollectionArtworkUrl } from './catalog.js';
 import { collectionThumbnail, playlistArtwork } from './collection-artwork.js';
-import { searchKey } from './search-keys.js';
+import { searchKey, spellingKey } from './search-keys.js';
 import { el, sourceBadge } from './ui-elements.js';
 
 export function collectionRow(item, { kind, label }, open) {
@@ -40,6 +40,8 @@ export function renderResultGroups({ container, category, searchTerm, matches, p
   if (all && matches?.bestArtist) {
     heading('Best result');
     container.append(collectionRow(matches.bestArtist, artistOptions, () => openCollection('artist', matches.bestArtist)));
+    const alternatives = matches.artists.filter((item) => item.artistId !== matches.bestArtist.artistId);
+    put('Artists', alternatives, artistOptions, (item) => openCollection('artist', item));
     if (matches.tracks.length) heading(`Songs by ${matches.bestArtist.title}`);
     return;
   }
@@ -49,7 +51,9 @@ export function renderResultGroups({ container, category, searchTerm, matches, p
   }
   const query = searchKey(searchTerm);
   if (query && (all || category === 'playlist')) {
-    const saved = playlists.filter((item) => searchKey(item.name).includes(query));
+    const spelling = spellingKey(searchTerm);
+    const saved = playlists.filter((item) => searchKey(item.name).includes(query))
+      .sort((left, right) => Number(spellingKey(right.name).includes(spelling)) - Number(spellingKey(left.name).includes(spelling)));
     put('Playlists', saved, { kind: 'playlist', label: 'Saved Playlist' }, (item) => openPlaylist(item.id));
   }
   if (!matches) return;
@@ -64,5 +68,5 @@ export function resultStatus(matches, pending) {
   if (pending) return count ? `${count} local results. Checking Albumaty…` : 'Searching Albumaty…';
   if (matches.unavailable) return count ? `${count} local results. Albumaty is unavailable.` : 'Albumaty search is temporarily unavailable.';
   if (!navigator.onLine && !count) return 'No matching recordings in the offline catalog.';
-  return count ? `${count} ${count === 1 ? 'result' : 'results'}.` : 'No matches found.';
+  return count ? `${count} ${count === 1 ? 'result' : 'results'}` : 'No matches found.';
 }
