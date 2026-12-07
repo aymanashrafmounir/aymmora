@@ -1,7 +1,10 @@
 use futures_util::StreamExt;
 use scraper::{ElementRef, Html, Selector};
 use serde::Serialize;
-use worker::{Fetch, Url};
+use worker::{Fetch, Request, RequestInit, RequestRedirect, Url};
+
+mod song;
+pub(super) use song::{TrackDetails, song_artwork, track_details, track_page};
 
 const ALBUMATY: &str = "https://www.albumaty.com";
 const MAX_HTML_BYTES: usize = 1024 * 1024;
@@ -19,7 +22,10 @@ pub(super) struct Track {
 }
 
 pub(super) async fn public_html(url: Url) -> std::result::Result<Option<String>, ()> {
-    let mut response = Fetch::Url(url).send().await.map_err(|_| ())?;
+    let mut init = RequestInit::new();
+    init.with_redirect(RequestRedirect::Manual);
+    let request = Request::new_with_init(url.as_str(), &init).map_err(|_| ())?;
+    let mut response = Fetch::Request(request).send().await.map_err(|_| ())?;
     match response.status_code() {
         404 => return Ok(None),
         200 => (),
@@ -125,19 +131,21 @@ pub(super) async fn collection_tracks(
     let Some(document) = collection_page(&link.id, kind).await? else {
         return Ok(Vec::new());
     };
-    let artist = match kind {
-        CollectionKind::Artist => link.title.clone(),
+    let (artist, artist_id) = match kind {
+        CollectionKind::Artist => (link.title.clone(), Some(link.id.clone())),
         CollectionKind::Album => document
-            .select(&selector(".breadcrumb a[href]"))
-            .find(|link| link_id(link, "/singer/").is_some())
-            .map(|link| link.text().collect::<String>().trim().to_owned())
+            .select(&selector(
+                ".breadcrumb a[href], .single-album p > a[href], .single-album h2 > a[href]",
+            ))
+            .find_map(|link| {
+                let id = link_id(&link, "/singer/")?;
+                Some((link.text().collect::<String>().trim().to_owned(), Some(id)))
+            })
             .unwrap_or_default(),
     };
     let mut tracks = collection_songs(&document, kind, &artist);
-    if matches!(kind, CollectionKind::Artist) {
-        for track in &mut tracks {
-            track.artist_id = Some(link.id.clone());
-        }
+    for track in &mut tracks {
+        track.artist_id.clone_from(&artist_id);
     }
     Ok(tracks)
 }
@@ -164,54 +172,6 @@ pub(super) fn collection_songs(document: &Html, kind: CollectionKind, artist: &s
             (!title.is_empty()).then(|| make_track(id, title, artist, artwork.clone()))
         })
         .collect()
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct TrackDetails {
-    pub(super) title: String,
-    pub(super) artist: String,
-    pub(super) album: String,
-    pub(super) url: String,
-    pub(super) artwork_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) duration: Option<u32>,
-}
-
-pub(super) async fn track_page(id: &str) -> std::result::Result<Option<Html>, ()> {
-    let url = Url::parse(&format!("{ALBUMATY}/song/{id}.html")).map_err(|_| ())?;
-    Ok(public_html(url)
-        .await?
-        .map(|page| Html::parse_document(&page)))
-}
-
-pub(super) async fn track_details(id: &str) -> std::result::Result<Option<TrackDetails>, ()> {
-    let Some(document) = track_page(id).await? else {
-        return Ok(None);
-    };
-    let Some(audio) = document
-        .select(&selector("audio[src]"))
-        .next()
-        .and_then(|element| element.value().attr("src"))
-        .and_then(|src| Url::parse(src).ok())
-        .filter(|url| is_albumaty(url) && url.path().to_ascii_lowercase().ends_with(".mp3"))
-    else {
-        return Ok(None);
-    };
-    Ok(Some(TrackDetails {
-        title: metadata(&document, "og:audio:title"),
-        artist: metadata(&document, "og:audio:artist"),
-        album: metadata(&document, "og:audio:album"),
-        url: audio.into(),
-        artwork_url: song_artwork(&document),
-        duration: document
-            .select(&selector("meta[itemprop='duration']"))
-            .find_map(|node| media_duration(node.attr("content")?)),
-    }))
-}
-
-pub(super) fn song_artwork(document: &Html) -> Option<String> {
-    page_artwork(document, ".singerblock img[src]")
 }
 
 fn page_artwork(document: &Html, cover: &str) -> Option<String> {
@@ -247,16 +207,6 @@ pub(super) fn metadata(document: &Html, property: &str) -> String {
         .map(str::trim)
         .unwrap_or("")
         .to_owned()
-}
-
-fn media_duration(value: &str) -> Option<u32> {
-    let value = value.strip_prefix("PT")?.strip_suffix('S')?;
-    let (minutes, seconds) = value.split_once('M').unwrap_or(("0", value));
-    minutes
-        .parse::<u32>()
-        .ok()?
-        .checked_mul(60)?
-        .checked_add(seconds.parse().ok()?)
 }
 
 pub(super) fn link_id(link: &ElementRef, prefix: &str) -> Option<String> {

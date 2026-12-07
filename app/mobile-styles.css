@@ -10,6 +10,18 @@
   }
 }
 
+@media (max-width: 819px), (pointer: coarse) {
+  /* Smaller editable text triggers automatic focus zoom in iOS Safari. */
+  :is(.search-input, .account-form input) {
+    font-size: max(16px, 1rem);
+    touch-action: manipulation;
+  }
+
+  wa-button.icon-action::part(base) {
+    touch-action: manipulation;
+  }
+}
+
 @media (max-width: 819px), (max-width: 950px) and (max-height: 540px) and (pointer: coarse) {
   .app-header {
     grid-template-areas: "brand tools" "search search";

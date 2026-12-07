@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sonora-pwa-v25';
+const CACHE_NAME = 'sonora-pwa-v36';
 
 const APP_SHELL = [
   './',
@@ -17,11 +17,13 @@ const APP_SHELL = [
   './search-keys.js',
   './search-results.js',
   './search-session.js',
+  './search-track-row.js',
   './catalog-audio-tags.js',
   './official-catalog.js',
   './official-player.js',
   './offline-audio.js',
   './recording-audio.js',
+  './recording-match.js',
   './storage.js',
   './account-library.js',
   './account-view.js',
@@ -41,6 +43,7 @@ const APP_SHELL = [
   './mobile-player-styles.css',
   './mobile-styles.css',
   './playback.js',
+  './playback-queue.js',
   './player-controls.js',
   './player-shell.js',
   './player-styles.css',

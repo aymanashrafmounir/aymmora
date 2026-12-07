@@ -1,17 +1,16 @@
-import { albumatyCollectionArtworkUrl } from './catalog.js';
 import { collectionThumbnail, playlistArtwork } from './collection-artwork.js';
 import { searchKey, spellingKey } from './search-keys.js';
 import { el, sourceBadge } from './ui-elements.js';
 
-export function collectionRow(item, { kind, label }, open) {
+function collectionRow(item, { kind, label }, open) {
   const button = el('button', 'btn btn-secondary search-collection');
   button.type = 'button';
   button.addEventListener('click', open);
   const name = el('span', 'search-collection-name', item.name || item.title);
   name.dir = 'auto';
   const artworkUrl = kind === 'playlist'
-    ? playlistArtwork(item)
-    : item.artworkUrl || (kind === 'album' ? albumatyCollectionArtworkUrl(kind, item.id) : '');
+    ? playlistArtwork(item, false)
+    : item.artworkUrl;
   const badge = sourceBadge(label);
   badge.setAttribute('aria-hidden', 'true');
   button.setAttribute('aria-label', `${name.textContent} ${label}`);
@@ -27,7 +26,7 @@ export function collectionRow(item, { kind, label }, open) {
 export function renderResultGroups({ container, category, searchTerm, matches, playlists, openPlaylist, openCollection, buildTrackRow }) {
   const all = category === 'all';
   const artistOptions = { kind: 'artist', label: 'Artist' };
-  const albumOptions = { kind: 'album', label: 'Albumaty Album' };
+  const albumOptions = { kind: 'album', label: 'Album' };
   const heading = (title) => container.append(el('h2', 'search-result-heading', title));
   const put = (title, items, options, open) => {
     if (!items.length) return;
@@ -63,10 +62,12 @@ export function renderResultGroups({ container, category, searchTerm, matches, p
 }
 
 export function resultStatus(matches, pending) {
-  const count = matches.tracks.length + matches.artists.length + matches.albums.length
+  const count = matches.savedCount + matches.tracks.length + matches.artists.length + matches.albums.length
     + Number(Boolean(matches.bestTrack));
-  if (pending) return count ? `${count} local results. Checking Albumaty…` : 'Searching Albumaty…';
-  if (matches.unavailable) return count ? `${count} local results. Albumaty is unavailable.` : 'Albumaty search is temporarily unavailable.';
+  if (pending) return count ? `${count} local results. Searching online…` : 'Searching online…';
+  if (matches.status === 'limited') return 'Online search limit reached. Try again shortly.';
+  if (matches.status === 'unavailable') return count ? `${count} local results. Online search is unavailable.` : 'Online search is temporarily unavailable.';
   if (!navigator.onLine && !count) return 'No matching recordings in the offline catalog.';
-  return count ? `${count} ${count === 1 ? 'result' : 'results'}` : 'No matches found.';
+  if (matches.submitted && !matches.verified) return count ? 'No verified match. Showing local suggestions.' : 'No match found in Aymmora.';
+  return count ? `${count} ${count === 1 ? 'result' : 'results'}` : 'No matches in the local index. Submit to search online.';
 }

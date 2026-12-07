@@ -14,7 +14,7 @@ export function mountPlayerShell() {
             <span class="player-title" id="deckTitle" dir="auto">Choose a track to play</span>
             <span class="source-badge" id="deckSourceBadge">Idle</span>
           </div>
-          <div class="player-artist" id="deckArtist" dir="auto">Search for music on Albumaty</div>
+          <div class="player-artist" id="deckArtist" dir="auto">Search for music</div>
         </div>
         <div class="player-quick-actions">
           <button type="button" class="icon-btn" id="deckLikeBtn" title="Like current track" aria-label="Like current track"></button>

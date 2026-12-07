@@ -1,7 +1,8 @@
 import { els } from './app-dom.js';
 import { isLiked, state } from './app-state.js';
 import { albumatyArtworkUrl } from './catalog.js';
-import { appendArtwork, el, formatTime, iconButton, sourceBadge } from './ui-elements.js';
+import { updateTrackPlayButton } from './player-view.js';
+import { appendArtwork, appendSourceBadge, el, formatTime, iconButton } from './ui-elements.js';
 import { icon } from './vendor-ui.js';
 
 function addTrackArtwork(container, track) {
@@ -9,6 +10,26 @@ function addTrackArtwork(container, track) {
 }
 
 export function createTrackViews({ player, toggleLike, openPlaylistPicker, trackContextMenu }) {
+  function isTrackPlaying(track) {
+    return state.queue[state.currentIndex]?.id === track.id && !els.audioEl.paused && !els.audioEl.ended;
+  }
+
+  function bindTrackPlayback(container, track, className) {
+    const isCurrent = () => state.queue[state.currentIndex]?.id === track.id;
+    const activate = () => {
+      if (isCurrent()) player.togglePlayPause();
+      else player.playTrackImmediately(track);
+    };
+    const button = iconButton('play', `Play ${track.title}`, activate, { className, filled: true });
+    button.dataset.trackPlay = track.id;
+    button.dataset.trackTitle = track.title;
+    updateTrackPlayButton(button, isTrackPlaying(track));
+    container.addEventListener('click', (event) => {
+      if (event.target instanceof Element && !event.target.closest('button, a')) activate();
+    });
+    return button;
+  }
+
   function queueButton(track) {
     return iconButton('queue-add', `Add ${track.title} to queue`, () => player.enqueueTrack(track, true));
   }
@@ -32,11 +53,9 @@ export function createTrackViews({ player, toggleLike, openPlaylistPicker, track
     const art = el('div', 'card-art');
     art.style.background = track.accent || 'linear-gradient(135deg, #0d9488, #1e293b)';
     addTrackArtwork(art, track);
-    art.appendChild(sourceBadge(track.sourceLabel));
+    appendSourceBadge(art, track.sourceLabel);
 
-    const playFab = iconButton('play', `Play ${track.title}`, () => player.playTrackImmediately(track),
-      { className: 'card-play-fab', filled: true });
-    art.appendChild(playFab);
+    art.appendChild(bindTrackPlayback(card, track, 'card-play-fab'));
 
     const info = el('div');
     info.append(
@@ -53,30 +72,29 @@ export function createTrackViews({ player, toggleLike, openPlaylistPicker, track
     return card;
   }
 
-  function buildTrackRow(track, { onRemoveFromContext = null } = {}) {
+  function buildTrackRow(track, { onRemoveFromContext = null, artworkFallback = true, renderCredits } = {}) {
     const row = el('div', 'track-row');
     trackContextMenu.attach(row, () => track);
     row.dataset.trackId = track.id;
     if (track.recordingId) row.dataset.recordingId = track.recordingId;
-    if (state.queue[state.currentIndex]?.id === track.id) {
-      row.classList.add('playing');
-    }
+    row.classList.toggle('playing', isTrackPlaying(track));
 
-    const playBtn = iconButton('play', `Play ${track.title}`, () => player.playTrackImmediately(track),
-      { className: 'row-play-btn', filled: true });
+    const playBtn = bindTrackPlayback(row, track, 'row-play-btn');
 
     const art = el('div', 'row-art');
     art.style.background = track.accent || 'linear-gradient(135deg, #1e293b, #0f172a)';
     art.append(icon('music'));
-    addTrackArtwork(art, track);
+    if (artworkFallback) addTrackArtwork(art, track);
+    else appendArtwork(art, track.artworkUrl);
 
     const meta = el('div', 'row-meta');
     meta.appendChild(el('div', 'row-title', track.title));
     const sub = el('div', 'row-sub');
-    sub.append(
-      el('span', '', track.artist),
-      sourceBadge(track.sourceLabel)
-    );
+    if (renderCredits) renderCredits(sub, art);
+    else {
+      sub.append(el('span', '', track.artist));
+      appendSourceBadge(sub, track.sourceLabel);
+    }
     meta.appendChild(sub);
 
     const dur = el('span', 'row-duration', track.duration ? formatTime(track.duration) : '');

@@ -1,11 +1,12 @@
 use crate::albumaty::{CatalogLink, CollectionKind, SearchPage, collection_tracks, valid_id};
 use crate::artist::artist_catalog;
 use crate::problem;
-use crate::search_query::{SearchQuery, search_page};
+use crate::search_cache::{self, View};
+use crate::search_query::SearchQuery;
 use serde_json::json;
-use worker::{Response, Result, Url};
+use worker::{Env, Response, Result, Url};
 
-pub(crate) async fn handle(url: &Url) -> Result<Response> {
+pub(crate) async fn handle(url: &Url, env: &Env) -> Result<Response> {
     let endpoint = "/api/albumaty/collections";
     if url.path() == endpoint {
         let mut kind = None;
@@ -25,7 +26,7 @@ pub(crate) async fn handle(url: &Url) -> Result<Response> {
                     && !query.chars().any(char::is_control)
             }),
         ) {
-            return search_collections(kind, &query).await;
+            return search_cache::handle(url, env, &query, View::Collections(kind)).await;
         }
         return problem(400, "Enter an artist or album name of up to 120 characters");
     }
@@ -62,20 +63,6 @@ pub(crate) async fn handle(url: &Url) -> Result<Response> {
         }
         Ok(_) => problem(404, "No tracks available in this Albumaty collection"),
         Err(()) => problem(502, "Albumaty collection is temporarily unavailable"),
-    }
-}
-
-async fn search_collections(kind: CollectionKind, query: &str) -> Result<Response> {
-    match search_page(query).await {
-        Ok((mut page, query)) => {
-            rank_collections(&mut page, &query);
-            let items = match kind {
-                CollectionKind::Artist => page.artists,
-                CollectionKind::Album => page.albums,
-            };
-            Response::from_json(&json!({ "items": items }))
-        }
-        Err(()) => problem(502, "Albumaty search is temporarily unavailable"),
     }
 }
 

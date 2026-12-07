@@ -1,6 +1,7 @@
 import { catalogStore } from './catalog-store.js';
 import { apiOrigin, isAlbumatyTrack, loadAlbumatyTrack } from './catalog.js';
 import { loadLocalCatalog } from './local-catalog.js';
+import { recordingVersion, verifyRecordingDetails } from './recording-match.js';
 import { recordingMatchKey } from './search-keys.js';
 import { el } from './ui-elements.js';
 
@@ -41,6 +42,7 @@ export async function saveOfflineAudio(track, file) {
   const catalog = await loadLocalCatalog().catch(() => null);
   const recording = catalog?.recording(track.id) || track;
   const artist = catalog?.artist(recording.artistId);
+  if (recordingVersion(recording).includes('preview')) throw new Error('Previews cannot be attached as recordings.');
   const titles = [recording.title, ...(recording.aliases || [])].map(recordingMatchKey);
   const artists = [track.artist, recording.artist, artist?.title, ...(artist?.aliases || [])].map(recordingMatchKey);
   if (!common.title || !common.artist ||
@@ -63,21 +65,20 @@ export async function saveOfflineAudio(track, file) {
 }
 
 export async function resolveRecording(track, signal) {
-  const catalog = track.recordingId ? null : await loadLocalCatalog().catch(() => null);
-  const id = track.recordingId || catalog?.recording(track.id)?.recordingId || `recording:${track.id}`;
+  const catalog = await loadLocalCatalog().catch(() => null);
+  const indexed = catalog?.recording(track.id);
+  const id = indexed?.recordingId || track.recordingId || `recording:${track.id}`;
   const stored = await catalogStore.file(id).catch(() => null);
   signal.throwIfAborted();
   if (stored) return stored;
+  const expected = indexed || track;
   const params = new URLSearchParams({ id });
-  if (isAlbumatyTrack(track)) params.set('albumaty', track.id.slice('albumaty-'.length));
-  try {
-    const response = await fetch(`${apiOrigin}/api/recordings?${params}`, { signal });
-    if (response.ok) return response.json();
-    if (response.status !== 404) throw new Error('Recording temporarily unavailable');
-  } catch (error) {
-    signal.throwIfAborted();
-    if (error.name !== 'TypeError') throw error;
+  if (isAlbumatyTrack(expected)) params.set('albumaty', expected.id.slice('albumaty-'.length));
+  const response = await fetch(`${apiOrigin}/api/recordings?${params}`, { signal, credentials: 'omit' });
+  if (!response.ok) throw new Error('Recording temporarily unavailable');
+  const details = await response.json();
+  if (!verifyRecordingDetails(expected, details, catalog?.artist(expected.artistId))) {
+    throw new Error('No playback source matched this recording');
   }
-  if (isAlbumatyTrack(track)) return loadAlbumatyTrack(track.id, signal);
-  throw new Error('Recording temporarily unavailable');
+  return expected.duration ? { ...details, duration: expected.duration } : details;
 }

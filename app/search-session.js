@@ -1,123 +1,117 @@
-import { loadAlbumatyCollection, searchCatalog } from './catalog.js';
+import { searchCatalog } from './catalog.js';
 import { loadLocalCatalog } from './local-catalog.js';
-import { spellingKey, versionedQuery } from './search-keys.js';
+import { recordingVersion } from './recording-match.js';
+import { searchKey, spellingKey, versionedQuery } from './search-keys.js';
 
-const DEBOUNCE_MS = 400;
-const CACHE_MS = 180_000;
+const FOUND_MS = 300_000;
+const MISS_MS = 30_000;
 const blank = () => ({ artists: [], albums: [], tracks: [], bestArtist: null, bestTrack: null });
 
-export function createSearchSession(onResults) {
+export function createSearchSession(onResults, countSavedPlaylists) {
   const cache = new Map();
+  const inFlight = new Map();
   let catalog;
   let active;
-  let timer;
-  let cancel;
   const ready = loadLocalCatalog().then((value) => { catalog = value; }).catch(() => {});
 
-  function stop() {
-    active = undefined;
-    clearTimeout(timer);
-    cancel?.abort();
-  }
-
   function local(query, category) {
-    if (!catalog || category === 'album' || category === 'playlist') return blank();
-    const hits = catalog.find(query);
-    return category === 'artist' ? { ...hits, tracks: [], bestTrack: null }
-      : category === 'tracks' ? { ...hits, artists: [], bestArtist: null, directoryArtist: hits.bestArtist }
-      : { ...blank(), ...hits };
+    const phrase = searchKey(query);
+    const hits = catalog?.find(query) || blank();
+    const result = project({ ...blank(), ...hits, albums: category !== 'tracks' && category !== 'artist'
+      && phrase ? catalog?.albumsMatching(phrase) || [] : [] }, category);
+    const artist = result.artists.some((item) => searchKey(item.title).startsWith(phrase));
+    const song = result.tracks.some((item) => searchKey(item.title).startsWith(phrase));
+    const savedCount = category === 'all' || category === 'playlist' ? countSavedPlaylists(phrase) : 0;
+    const coverage = Boolean(savedCount || result.bestArtist || result.bestTrack || result.albums.length
+      || (category !== 'tracks' && (hits.matchedArtist && result.artists.length || artist))
+      || (category !== 'artist' && result.tracks.length && (hits.matchedTrack || song
+        || (category === 'tracks' && hits.matchedArtist))));
+    return { ...result, coverage, savedCount };
   }
 
-  function combine(hits, category, remote) {
-    if (hits.bestArtist && category === 'all') {
-      const songs = remote?.songs.tracks.filter((track) =>
-        track.artistId === hits.bestArtist.artistId || track.artistId === hits.bestArtist.id) || [];
-      return { ...hits, tracks: mergeRows(hits.tracks, songs, 'recordingId'), unavailable: remote?.unavailable };
-    }
-    const tracks = mergeRows(hits.tracks, remote?.songs.tracks || [], 'recordingId');
-    const artists = mergeRows(hits.artists, remote?.artists || [], 'artistId');
-    const bestTrack = category === 'all' ? hits.bestTrack : null;
-    return {
-      ...hits, bestTrack, artists, albums: remote?.albums || [], unavailable: remote?.unavailable,
-      tracks: tracks.filter((track) => !bestTrack || (track.recordingId || track.id) !== (bestTrack.recordingId || bestTrack.id))
+  function remember(query, key, raw) {
+    const { phrase, variant } = versionedQuery(query);
+    const relevant = (item) => searchKey(item.title.replace(/^[اأإ]غان[يى]\s+/u, '')).includes(phrase);
+    const tracks = raw.songs.tracks.filter((track) => recordingVersion(track) === variant
+      && versionedQuery(track.title).phrase.includes(phrase));
+    const filtered = {
+      ...raw, songs: { tracks }, artists: variant ? [] : raw.artists.filter(relevant),
+      albums: variant ? [] : raw.albums.filter(relevant)
     };
+    const result = catalog?.merge(filtered) || filtered;
+    const ttl = result.songs.tracks.length || result.artists.length || result.albums.length ? FOUND_MS : MISS_MS;
+    if (cache.size === 64) cache.delete(cache.keys().next().value);
+    cache.set(key, { result, expires: Date.now() + ttl });
+    return result;
   }
 
-  function hasCoverage(hits, category) {
-    if (category === 'artist') return hits.matchedArtist;
-    if (category === 'all' && hits.matchedArtist && !hits.bestArtist) return true;
-    const artist = hits.bestArtist ?? hits.directoryArtist;
-    return Boolean(hits.matchedTrack || (artist && (!artist.externalIds.albumaty || hits.tracks.length >= 6)));
-  }
-
-  function showLocal(request) {
-    const hits = local(request.query, request.category);
-    const waiting = navigator.onLine && !hasCoverage(hits, request.category);
-    onResults(combine(hits, request.category), waiting);
-  }
-
-  async function fetchArtist(request, artist, signal) {
-    if (!catalog.hasFreshDirectory(artist.id)) {
-      try {
-        const directory = await loadAlbumatyCollection('artist', artist, signal);
-        if (request !== active) return;
-        catalog.rememberDirectory(artist.id, directory);
-      } catch {
-        if (request !== active) return;
-        const hits = local(request.query, request.category);
-        onResults({ ...combine(hits, request.category), unavailable: true }, false);
-        return;
-      }
+  function request(query, key) {
+    if (!inFlight.has(key)) {
+      const pending = searchCatalog(query, AbortSignal.timeout(10_000))
+        .then((data) => remember(query, key, data)).finally(() => inFlight.delete(key));
+      inFlight.set(key, pending);
     }
-    onResults(combine(local(request.query, request.category), request.category), false);
+    return inFlight.get(key);
   }
 
-  async function fetchMissing(request) {
-    await ready;
-    if (request !== active) return;
-    const { query, category } = request;
+  function show(requestState, hits, remote, status, pending = false) {
+    if (active !== requestState) return;
+    const result = project({
+      ...hits,
+      tracks: mergeRows(hits.tracks, remote?.songs.tracks, 'recordingId'),
+      artists: mergeRows(hits.artists, remote?.artists, 'artistId'),
+      albums: mergeRows(hits.albums, remote?.albums, 'id')
+    }, requestState.category);
+    const visibleRemote = remote && project({
+      ...blank(), ...remote, tracks: remote.songs.tracks
+    }, requestState.category);
+    onResults({
+      ...result, status, pending, submitted: requestState.submit,
+      verified: hits.coverage || Boolean(visibleRemote && (visibleRemote.tracks.length
+        || visibleRemote.artists.length || visibleRemote.albums.length)),
+      tracks: result.tracks.filter((track) => !result.bestTrack || track.id !== result.bestTrack.id)
+    }, pending);
+  }
+
+  async function update(state) {
+    if (!catalog) await ready;
+    if (active !== state) return;
+    const { query, category, submit } = state;
     const hits = local(query, category);
-    if (!navigator.onLine || hasCoverage(hits, category)) {
-      onResults(combine(hits, category), false);
-      return;
+    const key = spellingKey(query);
+    const cached = cache.get(key);
+    if (cached?.expires > Date.now()) return show(state, hits, cached.result);
+    if (!key || !submit || hits.coverage || !navigator.onLine) return show(state, hits);
+    show(state, hits, undefined, undefined, true);
+    try {
+      const remote = await request(query, key);
+      show(state, local(query, category), remote);
+    } catch (error) {
+      show(state, hits, undefined, error.status === 429 ? 'limited' : 'unavailable');
     }
-    const key = `${category}/${spellingKey(query)}`;
-    if (cache.has(key) && Date.now() - cache.get(key).at < CACHE_MS) {
-      onResults(combine(hits, category, cache.get(key).result), false);
-      return;
-    }
-    cancel = new AbortController();
-    const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(12000)]);
-    if (category === 'all' || category === 'tracks') {
-      const artist = hits.bestArtist ?? hits.directoryArtist ?? catalog?.artistInQuery(query);
-      if (artist?.externalIds.albumaty) return fetchArtist(request, artist, signal);
-    }
-    let result = await searchCatalog(query, category, signal);
-    if (request !== active) return;
-    const { variant } = versionedQuery(query);
-    if (variant) result.songs.tracks = result.songs.tracks.filter((track) => versionedQuery(track.title).variant === variant);
-    if (catalog) result = catalog.merge(result);
-    if (!result.unavailable) {
-      if (cache.size >= 32) cache.delete(cache.keys().next().value);
-      cache.set(key, { at: Date.now(), result });
-    }
-    onResults(combine(local(query, category), category, result), false);
   }
 
-  function start(query, category, submit) {
-    stop();
-    if (!query) return;
-    const request = { query, category };
-    active = request;
-    showLocal(request);
-    if (!catalog) ready.then(() => { if (request === active) showLocal(request); });
-    timer = setTimeout(() => fetchMissing(request), submit ? 0 : DEBOUNCE_MS);
-  }
-
-  return { start, stop, catalog: () => catalog };
+  return {
+    start(query, category, submit) {
+      active = query ? { query, category, submit } : undefined;
+      if (active) update(active);
+    },
+    stop() { active = undefined; },
+    catalog: () => catalog
+  };
 }
 
-function mergeRows(first, second, identity) {
+function project(result, category) {
+  if (category === 'all') return result;
+  return {
+    ...result, bestArtist: null, bestTrack: null,
+    tracks: category === 'tracks' ? result.tracks : [],
+    artists: category === 'artist' ? result.artists : [],
+    albums: category === 'album' || category === 'playlist' ? result.albums : []
+  };
+}
+
+function mergeRows(first, second = [], identity) {
   const rows = new Map();
   for (const row of [...first, ...second]) {
     const id = row[identity] || row.id;

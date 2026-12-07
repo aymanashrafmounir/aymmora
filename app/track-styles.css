@@ -1,4 +1,9 @@
 /* Track Rows */
+.media-card[data-track-menu],
+.track-row {
+  cursor: pointer;
+}
+
 .track-list {
   display: flex;
   flex-direction: column;
@@ -91,6 +96,26 @@
   margin-top: 2px;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+.track-credit-link {
+  max-width: 100%;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.track-credit-link:hover,
+.track-credit-link:focus-visible {
+  color: var(--accent-hover);
 }
 
 .row-duration {

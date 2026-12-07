@@ -9,10 +9,10 @@ mod demo_requests;
 mod password;
 mod recordings;
 mod search;
+mod search_cache;
 mod search_query;
 
 use albumaty::{track_details, valid_id};
-use search::search;
 use serde_json::json;
 use worker::{Context, Env, Method, Request, Response, Result, event};
 
@@ -38,7 +38,7 @@ async fn main(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         recordings::resolve(&url).await?
     } else if path == "/api/albumaty/collections" || path.starts_with("/api/albumaty/collections/")
     {
-        collections::handle(&url).await?
+        collections::handle(&url, &env).await?
     } else if path == "/api/albumaty/search" {
         let query = url.query_pairs().find(|(key, _)| key == "q");
         let query = query.as_ref().map(|(_, query)| query.trim()).unwrap_or("");
@@ -48,10 +48,15 @@ async fn main(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             let include_collections = url
                 .query_pairs()
                 .any(|(key, value)| key == "include" && value == "collections");
-            match search(query, include_collections).await {
-                Ok(results) => Response::from_json(&results)?,
-                Err(()) => problem(502, "Albumaty search is temporarily unavailable")?,
-            }
+            search_cache::handle(
+                &url,
+                &env,
+                query,
+                search_cache::View::Songs {
+                    include_collections,
+                },
+            )
+            .await?
         }
     } else if let Some(key) = path.strip_prefix("/api/albumaty/artwork/") {
         artwork::handle(key).await?
@@ -94,4 +99,11 @@ async fn main(req: Request, env: Env, _ctx: Context) -> Result<Response> {
 
 fn problem(status: u16, message: &str) -> Result<Response> {
     Ok(Response::from_json(&json!({ "error": message }))?.with_status(status))
+}
+
+fn upstream_requests(mut response: Response, count: usize) -> Result<Response> {
+    response
+        .headers_mut()
+        .set("X-Aymmora-Upstream-Requests", &count.to_string())?;
+    Ok(response)
 }

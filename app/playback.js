@@ -1,26 +1,7 @@
 import { isCatalogTrack } from './catalog.js';
-import { makeId } from './ids.js';
 import { closeOfficialPlayback, showOfficialPlayback } from './official-player.js';
+import { makeQueueEntry, trimQueueHistory } from './playback-queue.js';
 import { chooseRecordingAudio, nextRecordingSources } from './recording-audio.js';
-
-function makeQueueEntry(track) {
-  return {
-    uid: makeId('q'),
-    id: track.id,
-    recordingId: track.recordingId,
-    artistId: track.artistId,
-    title: track.title,
-    artist: track.artist,
-    album: track.album || '',
-    duration: Number(track.duration) || 0,
-    format: track.format || '',
-    sourceType: track.sourceType,
-    sourceLabel: track.sourceLabel,
-    sourceUrl: track.sourceUrl || '',
-    artworkUrl: track.artworkUrl || '',
-    accent: track.accent || ''
-  };
-}
 
 export class Playback {
   #state;
@@ -116,7 +97,7 @@ export class Playback {
     const item = this.#state.queue[index];
     if (!isCatalogTrack(item)) return;
     this.#cancelTrackLoad();
-    this.#state.currentIndex = index;
+    this.#state.currentIndex = trimQueueHistory(this.#state.queue, index, this.#state.repeatMode);
     const request = new AbortController();
     this.#trackLoad = request;
     this.#resetAudioSource();
@@ -275,9 +256,10 @@ export class Playback {
 
   shuffleQueue() {
     if (this.#state.queue.length < 2) return;
+    const start = this.#state.repeatMode === 'all' ? 0 : this.#state.currentIndex + 1;
     const curUid = this.#state.queue[this.#state.currentIndex]?.uid || null;
-    for (let i = this.#state.queue.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+    for (let i = this.#state.queue.length - 1; i > start; i--) {
+      const j = start + Math.floor(Math.random() * (i - start + 1));
       [this.#state.queue[i], this.#state.queue[j]] = [this.#state.queue[j], this.#state.queue[i]];
     }
     if (curUid) {

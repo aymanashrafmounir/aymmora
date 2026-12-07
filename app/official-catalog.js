@@ -15,6 +15,7 @@ export const officialDirectory = {
   tracks: [{
     id: `musicbrainz-${musicbrainzRecording}`,
     recordingId: `recording:musicbrainz:${musicbrainzRecording}`,
+    verifiedIsrc: 'USUG11904206',
     externalIds: { musicbrainz: musicbrainzRecording },
     title: 'Blinding Lights',
     artist: 'The Weeknd',

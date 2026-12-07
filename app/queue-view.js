@@ -1,8 +1,7 @@
 import { els } from './app-dom.js';
 import { state } from './app-state.js';
-import { updateTransportAvailability } from './player-view.js';
-import { el, iconButton, sourceBadge } from './ui-elements.js';
-import { icon } from './vendor-ui.js';
+import { updateTrackPlayButton, updateTransportAvailability } from './player-view.js';
+import { appendSourceBadge, el, iconButton } from './ui-elements.js';
 
 export function renderQueues(player, trackContextMenu) {
   updateTransportAvailability(player);
@@ -13,7 +12,7 @@ export function renderQueues(player, trackContextMenu) {
   const buildInto = (container) => {
     container.innerHTML = '';
     if (count === 0) {
-      container.appendChild(el('div', 'empty-box', 'Your queue is empty. Search Albumaty or open a playlist.'));
+      container.appendChild(el('div', 'empty-box', 'Your queue is empty. Search for a song or open a playlist.'));
       return;
     }
 
@@ -27,19 +26,28 @@ export function renderQueues(player, trackContextMenu) {
       });
 
       const top = el('div', 'queue-item-top');
-      const idxBtn = el('button', 'queue-idx-btn', isCur ? icon('play', { filled: true }) : String(idx + 1));
+      const idxBtn = el('button', 'queue-idx-btn');
       idxBtn.type = 'button';
-      idxBtn.title = `Play ${item.title}`;
-      idxBtn.setAttribute('aria-label', idxBtn.title);
-      idxBtn.addEventListener('click', () => player.loadAndPlayIndex(idx, true));
+      if (isCur) {
+        idxBtn.dataset.queuePlay = item.uid;
+        idxBtn.dataset.trackTitle = item.title;
+        updateTrackPlayButton(idxBtn, !els.audioEl.paused && !els.audioEl.ended);
+      } else {
+        idxBtn.textContent = String(idx + 1);
+        idxBtn.title = `Play ${item.title}`;
+        idxBtn.setAttribute('aria-label', idxBtn.title);
+      }
+      idxBtn.addEventListener('click', () => {
+        const index = currentIndex();
+        if (index === state.currentIndex) player.togglePlayPause();
+        else player.loadAndPlayIndex(index, true);
+      });
 
       const meta = el('div', 'queue-meta');
       meta.appendChild(el('div', 'queue-title', item.title));
       const sub = el('div', 'queue-sub');
-      sub.append(
-        el('span', '', item.artist),
-        sourceBadge(item.sourceLabel)
-      );
+      sub.append(el('span', '', item.artist));
+      appendSourceBadge(sub, item.sourceLabel);
       meta.appendChild(sub);
 
       top.append(idxBtn, meta);

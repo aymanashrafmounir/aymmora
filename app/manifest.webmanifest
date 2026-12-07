@@ -1,7 +1,7 @@
 {
   "name": "Aymmora — Music Player",
   "short_name": "Aymmora",
-  "description": "Search and play music from Albumaty, save playlists, and manage your queue.",
+  "description": "Search and play music, save playlists, and manage your queue.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

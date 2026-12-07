@@ -14,56 +14,35 @@ export function isCatalogTrack(track) {
 }
 
 async function requestAlbumaty(path, signal) {
-  const response = await fetch(`${apiOrigin}/api/albumaty/${path}`, { signal });
+  const response = await fetch(`${apiOrigin}/api/albumaty/${path}`, { signal, credentials: 'omit' });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Albumaty is temporarily unavailable');
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Albumaty is temporarily unavailable'),
+    { status: response.status });
   return data;
 }
 
-function albumatyTrack({ id, title, artist, artistId, album, duration, sourceUrl, artworkUrl }) {
+function albumatyTrack({ id, title, artist, artistId, album, albumId, duration, sourceUrl, artworkUrl, creditsChecked }) {
   return {
     id: `albumaty-${id}`,
     title,
     artist,
     artistId: artistId ? `artist:albumaty:${artistId}` : undefined,
     album,
+    albumId,
     duration,
     sourceUrl,
     artworkUrl,
+    creditsChecked,
     sourceType: 'albumaty',
     sourceLabel: 'Albumaty',
     format: 'MP3'
   };
 }
 
-export async function searchAlbumaty(query, signal, includeCollections = false) {
-  const params = new URLSearchParams({ q: query });
-  if (includeCollections) params.set('include', 'collections');
+export async function searchCatalog(query, signal) {
+  const params = new URLSearchParams({ q: query, include: 'collections' });
   const { tracks, total = tracks.length, collections } = await requestAlbumaty(`search?${params}`, signal);
-  return { tracks: tracks.map(albumatyTrack), total, collections };
-}
-
-export async function searchAlbumatyCollections(kind, query, signal) {
-  const data = await requestAlbumaty(`collections?${new URLSearchParams({ kind, q: query })}`, signal);
-  return data.items;
-}
-
-export async function searchCatalog(query, category, signal) {
-  const result = { songs: { tracks: [], total: 0 }, artists: [], albums: [], unavailable: false };
-  try {
-    if (category === 'all' || category === 'tracks') {
-      const { tracks, total, collections } = await searchAlbumaty(query, signal, category === 'all');
-      result.songs = { tracks, total };
-      if (collections) Object.assign(result, collections);
-    } else if (category === 'artist') {
-      result.artists = await searchAlbumatyCollections('artist', query, signal);
-    } else if (category === 'album' || category === 'playlist') {
-      result.albums = await searchAlbumatyCollections('album', query, signal);
-    }
-  } catch {
-    result.unavailable = true;
-  }
-  return result;
+  return { artists: [], albums: [], ...collections, songs: { tracks: tracks.map(albumatyTrack), total } };
 }
 
 export async function loadAlbumatyCollection(kind, item, signal) {
@@ -74,6 +53,8 @@ export async function loadAlbumatyCollection(kind, item, signal) {
     tracks: tracks.map((track) => albumatyTrack({
       ...track,
       artist: track.artist || (kind === 'artist' ? item.title : ''),
+      album: kind === 'album' ? item.title : track.album,
+      albumId: kind === 'album' ? item.id : track.albumId,
       artworkUrl: track.artworkUrl || item.artworkUrl
     })),
     albums,

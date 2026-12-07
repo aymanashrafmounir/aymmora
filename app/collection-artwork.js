@@ -2,10 +2,10 @@ import { albumatyArtworkUrl } from './catalog.js';
 import { appendArtwork, el } from './ui-elements.js';
 import { icon } from './vendor-ui.js';
 
-export function playlistArtwork(playlist) {
+export function playlistArtwork(playlist, fallback = true) {
   if (playlist.coverUrl) return playlist.coverUrl;
   for (const track of playlist.tracks) {
-    const artworkUrl = track.artworkUrl || albumatyArtworkUrl(track.id);
+    const artworkUrl = track.artworkUrl || (fallback ? albumatyArtworkUrl(track.id) : '');
     if (artworkUrl) return artworkUrl;
   }
   return '';

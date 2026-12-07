@@ -74,15 +74,20 @@ export function titleAndArtistMatch(tokens, titles, artists, strict = false) {
   });
 }
 
-const live = /(?:^| )(?:live|لايف|حفل[هة]|حفلات)(?= |$)/g;
+const live = /(?:^| )(?:live|concert|لايف|حفل(?:[هة]|ات)?)(?= |$)/g;
 const remix = /(?:^| )(?:remix|ريمكس)(?= |$)/g;
 const cover = /(?:^| )(?:cover|كوفر)(?= |$)/g;
+const preview = /(?:^| )(?:preview|snippet|sample|مقتطف|معاين[هة])(?!\S)/g;
+const edit = /(?:^| )(?:acoustic|instrumental|radio edit|sped up|slowed|demo)(?!\S)/g;
 
 export function versionedQuery(value) {
   const spelling = spellingKey(value);
-  for (const [variant, pattern] of [['live', live], ['remix', remix], ['cover', cover]]) {
-    const title = spelling.replace(pattern, ' ').replace(/\s+/g, ' ').trim();
-    if (title !== spelling) return { spelling: title, phrase: foldArabic(title), variant };
+  let title = spelling;
+  const variants = [];
+  for (const [variant, pattern] of [['preview', preview], ['live', live], ['remix', remix], ['cover', cover], ['edit', edit]]) {
+    if (title.search(pattern) < 0) continue;
+    title = title.replace(pattern, ' ').replace(/\s+/g, ' ').trim();
+    variants.push(variant);
   }
-  return { spelling, phrase: foldArabic(spelling), variant: '' };
+  return { spelling: title, phrase: foldArabic(title), variant: variants.sort().join(' ') };
 }

@@ -1,7 +1,6 @@
 use crate::albumaty::{TrackDetails, metadata, public_html, selector, track_details, valid_id};
-use crate::problem;
 use crate::search_query::match_key;
-use futures_util::future::join_all;
+use crate::{problem, upstream_requests};
 use scraper::Html;
 use serde::Serialize;
 use worker::{Response, Result, Url};
@@ -37,9 +36,12 @@ pub(super) async fn resolve(url: &Url) -> Result<Response> {
         .find(|(key, _)| key == "id")
         .map(|(_, value)| value);
     if id.as_deref() == Some(BLINDING_LIGHTS_MBID) {
-        return Response::from_json(&OfficialVideo {
-            youtube: "fHI8X4OXluQ",
-        });
+        return upstream_requests(
+            Response::from_json(&OfficialVideo {
+                youtube: "fHI8X4OXluQ",
+            })?,
+            0,
+        );
     }
     let Some(albumaty_id) = url
         .query_pairs()
@@ -56,9 +58,17 @@ pub(super) async fn resolve(url: &Url) -> Result<Response> {
         return problem(400, "Recording reference does not match the catalog");
     }
     let youtube = (albumaty_id == "4063").then_some("jt4n_lu_7Ck");
-    match track_details(&albumaty_id).await {
+    let mut requests = 1;
+    let response = match track_details(&albumaty_id).await {
         Ok(Some(metadata)) => {
-            let mut sources = esm3_sources(&albumaty_id, &metadata).await;
+            let mut sources = Vec::new();
+            if let Some(esm3_id) =
+                known_esm3_recording(&albumaty_id).filter(|_| metadata.duration.is_some())
+            {
+                requests += 1;
+                sources
+                    .extend(esm3_source(&format!("{ESM3}/song-{esm3_id}.html"), &metadata).await);
+            }
             sources.push(Source {
                 url: metadata.url.clone(),
                 label: "Albumaty",
@@ -75,60 +85,16 @@ pub(super) async fn resolve(url: &Url) -> Result<Response> {
         }),
         Ok(None) => problem(404, "Albumaty has not published a playable recording"),
         Err(()) => problem(502, "Recording metadata is temporarily unavailable"),
-    }
+    }?;
+    upstream_requests(response, requests)
 }
 
-async fn esm3_sources(id: &str, track: &TrackDetails) -> Vec<Source> {
-    if track.duration.is_none()
-        || !track
-            .artist
-            .chars()
-            .any(|letter| matches!(letter, '\u{0600}'..='\u{06ff}'))
-    {
-        return Vec::new();
-    }
-    let known = match id {
+fn known_esm3_recording(id: &str) -> Option<&'static str> {
+    match id {
         "4063" => Some("2639"),
         "16938" => Some("277916"),
         _ => None,
-    };
-    let paths = match known {
-        Some(id) => vec![format!("{ESM3}/song-{id}.html")],
-        None => discover(track).await,
-    };
-    join_all(paths.iter().map(|url| esm3_source(url, track)))
-        .await
-        .into_iter()
-        .flatten()
-        .take(1)
-        .collect()
-}
-
-async fn discover(track: &TrackDetails) -> Vec<String> {
-    let Ok(mut url) = Url::parse(&format!("{ESM3}/music.asp")) else {
-        return Vec::new();
-    };
-    url.query_pairs_mut()
-        .append_pair("q", &format!("{} {}", track.title, track.artist));
-    let Ok(Some(html)) = public_html(url).await else {
-        return Vec::new();
-    };
-    let base = Url::parse(ESM3).expect("valid Esm3 origin");
-    Html::parse_document(&html)
-        .select(&selector("a.first-a[href]"))
-        .filter_map(|link| base.join(link.attr("href")?).ok())
-        .filter(|url| {
-            url.scheme() == "https"
-                && url.host_str() == Some("www.esm3.com")
-                && url
-                    .path()
-                    .strip_prefix("/song-")
-                    .and_then(|path| path.strip_suffix(".html"))
-                    .is_some_and(valid_id)
-        })
-        .take(2)
-        .map(Url::into)
-        .collect()
+    }
 }
 
 async fn esm3_source(url: &str, track: &TrackDetails) -> Option<Source> {

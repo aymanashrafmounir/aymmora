@@ -27,7 +27,8 @@
   "migrations": [{ "tag": "accounts-v1", "new_sqlite_classes": ["SonoraAccount"] }],
   "ratelimits": [
     { "name": "ACCOUNT_AUTH_LIMIT", "namespace_id": "908672395", "simple": { "limit": 10, "period": 60 } },
-    { "name": "DEMO_REQUEST_LIMIT", "namespace_id": "908672396", "simple": { "limit": 3, "period": 60 } }
+    { "name": "DEMO_REQUEST_LIMIT", "namespace_id": "908672396", "simple": { "limit": 3, "period": 60 } },
+    { "name": "CATALOG_MISS_LIMIT", "namespace_id": "908672397", "simple": { "limit": 10, "period": 60 } }
   ],
   "observability": {
     "enabled": true,

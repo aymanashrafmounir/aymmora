@@ -21,6 +21,7 @@ ARTISTS = {
     "artist:albumaty:144": ["محمد منير", "مُحَمَّد\u200f مُنِير", "Mo7amed Monir"],
     "artist:albumaty:13": ["Angham"],
     "artist:albumaty:1006": ["عبير نعمة", "عبير نعمه", "3abeer Nehme"],
+    "artist:albumaty:102": ["رامي صبرى", "رامي صبري", "Ramy Sabry", "Rami Sabri"],
 }
 TITLES = [
     "تملي معاك عمرو دياب", "تملى معاك", "Tamally Maak Amr Diab",
@@ -77,7 +78,8 @@ async def main():
         await verify_timing(page, calls)
         await verify_latest_query(page, field, artist)
         await verify_live_variant(page, field, rows, recording)
-        await verify_artist_lookup_budget(page, field, rows)
+        await verify_submit_budget(page, field, rows)
+        await verify_recording_match(page, field, recording)
         await verify_offline(page, context, field, artist, rows, recording)
         print("Verified Arabic spelling order, identities, request limits, stale requests and offline playback.")
         await browser.close()
@@ -158,6 +160,7 @@ async def verify_latest_query(page, field, artist):
     pattern = "**/api/albumaty/search?*"
     await page.route(pattern, late_reply)
     await field.fill("old remote fixture")
+    await field.press("Enter")
     await asyncio.wait_for(started.wait(), timeout=5)
     await field.clear()
     await field.fill("Sherine")
@@ -177,36 +180,77 @@ async def verify_live_variant(page, field, rows, recording):
     pattern = "**/api/albumaty/search?*"
     await page.route(pattern, live_release)
     await field.fill("تملي معاك لايف")
+    await field.press("Enter")
     await expect(rows.locator(".track-row").first).to_have_attribute("data-recording-id", "recording:albumaty-99999999")
     await expect(recording).to_have_count(0)
     await page.unroute(pattern, live_release)
 
 
-async def verify_artist_lookup_budget(page, field, rows):
+async def verify_submit_budget(page, field, rows):
     requests = []
     pattern = "**/api/albumaty/{search,collections}/**"
     search = "**/api/albumaty/search?*"
 
-    async def directory(route):
+    async def catalog_reply(route):
         requests.append(route.request.url)
+        await asyncio.sleep(0.35)
         await route.fulfill(json={"tracks": [
-            {"id": "99999998", "title": "صوت الحياة", "artist": "تامر حسنى", "artistId": "71"}
+            {"id": "99999998", "title": "صوت الحياة البنفسجية", "artist": "تامر حسنى", "artistId": "71"}
         ], "albums": []})
 
-    await page.route(pattern, directory)
-    await page.route(search, directory)
+    await page.route(pattern, catalog_reply)
+    await page.route(search, catalog_reply)
     try:
-        await field.fill("صوت الحياه تامر حسني")
+        await field.fill("صوت الحياه البنفسجية")
+        await page.wait_for_timeout(450)
+        assert not requests, requests
+        await field.press("Enter")
+        await field.press("Enter")
         found = rows.locator('[data-track-id="albumaty-99999998"]')
         await expect(found).to_have_count(1)
-        assert len(requests) == 1 and requests[0].endswith("/collections/artist/71"), requests
-        await field.fill("تامر حسنى صوت الحياة")
+        assert len(requests) == 1 and "/api/albumaty/search?" in requests[0], requests
+        await field.press("Enter")
         await expect(found).to_have_count(1)
         await page.wait_for_timeout(450)
         assert len(requests) == 1, requests
     finally:
-        await page.unroute(search, directory)
-        await page.unroute(pattern, directory)
+        await page.unroute(search, catalog_reply)
+        await page.unroute(pattern, catalog_reply)
+
+
+async def verify_recording_match(page, field, recording):
+    await page.evaluate("""async () => {
+      const { matchCatalogRecording } = await import('./recording-match.js');
+      const studio = { title: 'Song', artist: 'Singer', duration: 240, verifiedIsrc: 'GB1230000001' };
+      const matched = (candidate) => matchCatalogRecording(candidate, [studio], () => undefined);
+      if (matched({ title: 'Alias', verifiedIsrc: studio.verifiedIsrc }) !== studio
+          || matched({ title: 'Song', artist: 'Singer', duration: 242 }) !== studio
+          || matched({ ...studio, title: 'Song (Live)' })
+          || matched({ ...studio, album: 'Album (Remix)' })
+          || matched({ ...studio, title: 'Song (Cover)' })
+          || matched({ ...studio, title: 'Song (Preview)' })
+          || matched({ title: 'Song', artist: 'Other singer', duration: 240 })
+          || matched({ title: 'Song', artist: 'Singer', duration: 30 })) {
+        throw new Error('Recording identity match accepted an incompatible candidate');
+      }
+    }""")
+    await field.fill("Tamally Maak")
+
+    async def wrong_version(route):
+        await route.fulfill(json={
+            "title": "تملي معاك لايف", "artist": "عمرو دياب", "duration": 270,
+            "sources": [{"url": BASE + "wrong-version.mp3", "label": "Albumaty", "duration": 270}],
+        })
+
+    pattern = "**/api/recordings?*"
+    await page.route(pattern, wrong_version)
+    try:
+        async with page.expect_response(lambda response: "/api/recordings?" in response.url):
+            await recording.get_by_role("button", name="Play تملي معاك").click()
+        await expect(page.locator("audio")).not_to_have_attribute("src", BASE + "wrong-version.mp3")
+        await page.wait_for_function("!document.querySelector('audio').src")
+    finally:
+        await page.unroute(pattern, wrong_version)
 
 
 async def verify_offline(page, context, field, artist, rows, recording):
@@ -229,11 +273,17 @@ async def verify_offline(page, context, field, artist, rows, recording):
     await artist(AMR).click()
     await expect(rows.get_by_role("heading", name="عمرو دياب")).to_be_visible()
     await rows.get_by_role("button", name="All songs", exact=False).click()
+    playback_calls = []
+    page.on("request", lambda request: playback_calls.append(request.url)
+            if "/api/recordings?" in request.url or request.resource_type == "media"
+            and request.url.startswith(("http://", "https://")) else None)
     await recording.get_by_role("button", name="Play تملي معاك").click()
     await page.wait_for_function("""() => {
       const audio = document.querySelector('audio');
       return audio.src.startsWith('blob:') && !audio.paused && audio.currentTime > 0;
     }""")
+    assert not playback_calls, playback_calls
+    print("Stored offline playback: Worker 0, upstream 0 (playing a device blob).")
 
 
 if __name__ == "__main__":

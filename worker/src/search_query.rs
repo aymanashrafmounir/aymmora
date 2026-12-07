@@ -100,10 +100,14 @@ pub(super) struct SearchQuery {
 }
 
 impl SearchQuery {
-    fn new(query: &str) -> Self {
+    pub(super) fn new(query: &str) -> Self {
         let spelling = canonical_query(&spelling_key(query));
         let folded = search_key(&spelling);
         Self { spelling, folded }
+    }
+
+    pub(super) fn key(&self) -> &str {
+        &self.spelling
     }
 
     pub(super) fn rank(&self, title: &str) -> u8 {
@@ -124,8 +128,7 @@ impl SearchQuery {
     }
 }
 
-pub(super) async fn search_page(query: &str) -> Result<(SearchPage, SearchQuery), ()> {
-    let query = SearchQuery::new(query);
+pub(super) async fn search_page(query: SearchQuery) -> Result<(SearchPage, SearchQuery), ()> {
     if query.spelling.is_empty() {
         return Ok((SearchPage::default(), query));
     }

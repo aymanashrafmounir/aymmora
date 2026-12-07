@@ -1,3 +1,5 @@
+import { durationMatches } from './recording-match.js';
+
 function metadata(audio, signal) {
   if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) return Promise.resolve(audio.duration);
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(4500)]);
@@ -26,7 +28,7 @@ export async function chooseRecordingAudio(audio, details, signal) {
     try {
       const duration = await metadata(audio, signal);
       const expected = details.duration || source.duration;
-      if (Number.isFinite(duration) && duration > 0 && (!expected || Math.abs(duration - expected) <= 12)) {
+      if (Number.isFinite(duration) && duration > 0 && (!expected || durationMatches(duration, expected))) {
         return source;
       }
     } catch {

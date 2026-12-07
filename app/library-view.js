@@ -16,15 +16,20 @@ function setLibraryTab(tab) {
 }
 
 export function createLibraryView({ player, buildTrackRow, setView, onCollectionsChanged }) {
+  function updateSidebarSelection() {
+    for (const button of els.sidebarPlaylists.children) {
+      button.classList.toggle('active', state.activeView === 'playlist'
+        && button.dataset.playlistId === state.activePlaylistId);
+    }
+  }
+
   function renderSidebarPlaylists() {
     els.sidebarLikedCount.textContent = String(state.likedTracks.length);
     els.sidebarPlaylists.innerHTML = '';
     state.playlists.forEach((pl) => {
       const btn = el('button', 'sidebar-pl-btn');
       btn.type = 'button';
-      if (state.activeView === 'playlist' && state.activePlaylistId === pl.id) {
-        btn.classList.add('active');
-      }
+      btn.dataset.playlistId = pl.id;
       btn.append(
         collectionThumbnail(playlistArtwork(pl), 'sidebar-thumbnail'),
         el('span', 'sidebar-pl-name', pl.name),
@@ -33,6 +38,7 @@ export function createLibraryView({ player, buildTrackRow, setView, onCollection
       btn.addEventListener('click', () => setView('playlist', pl.id));
       els.sidebarPlaylists.appendChild(btn);
     });
+    updateSidebarSelection();
   }
 
   function renderLibraryView() {
@@ -128,5 +134,5 @@ export function createLibraryView({ player, buildTrackRow, setView, onCollection
 
   els.pillTabs.forEach((tab) => tab.addEventListener('click', () => setLibraryTab(tab.dataset.libtab)));
 
-  return { renderSidebarPlaylists, renderLibraryView, renderLikedView, renderPlaylistDetail };
+  return { renderSidebarPlaylists, updateSidebarSelection, renderLibraryView, renderLikedView, renderPlaylistDetail };
 }

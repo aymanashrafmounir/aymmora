@@ -1,15 +1,17 @@
 import { els } from './app-dom.js';
 import { isLiked, state } from './app-state.js';
 import { albumatyArtworkUrl } from './catalog.js';
-import { appendArtwork, el, formatTime, updateRangeFill } from './ui-elements.js';
+import { appendArtwork, el, formatTime, updateRangeFill, visibleSourceLabel } from './ui-elements.js';
 import { icon } from './vendor-ui.js';
 
 export function showTrackLoading() {
-  els.deckSourceBadge.textContent = 'Loading recording…';
+  showPlaybackSource('Loading recording…');
 }
 
 export function showPlaybackSource(label) {
-  els.deckSourceBadge.textContent = label;
+  const visible = visibleSourceLabel(label);
+  els.deckSourceBadge.textContent = visible;
+  els.deckSourceBadge.hidden = !visible;
 }
 
 export function showAlbumatyPlaybackError(item) {
@@ -18,11 +20,12 @@ export function showAlbumatyPlaybackError(item) {
     updatePlayPauseUI(false);
     return;
   }
-  const link = el('a', '', 'Open in Albumaty');
+  const link = el('a', '', 'Open track page');
   link.href = item.sourceUrl;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   els.deckSourceBadge.replaceChildren(link);
+  els.deckSourceBadge.hidden = false;
   updatePlayPauseUI(false);
 }
 
@@ -34,8 +37,8 @@ export function updateDeckUI(item) {
   if (item) appendArtwork(els.nowPlayingArt, item.artworkUrl || albumatyArtworkUrl(item.id));
   if (!item) {
     els.deckTitle.textContent = 'Choose a track to play';
-    els.deckArtist.textContent = 'Search for music on Albumaty';
-    els.deckSourceBadge.textContent = 'Idle';
+    els.deckArtist.textContent = 'Search for music';
+    showPlaybackSource('Idle');
     els.deckArt.style.backgroundImage = '';
     els.deckEq.style.display = 'flex';
     els.currentTimeLabel.textContent = '0:00';
@@ -49,7 +52,7 @@ export function updateDeckUI(item) {
 
   els.deckTitle.textContent = item.title;
   els.deckArtist.textContent = item.artist;
-  els.deckSourceBadge.textContent = item.sourceLabel;
+  showPlaybackSource(item.sourceLabel);
   els.durationLabel.textContent = item.duration ? formatTime(item.duration) : '0:00';
 
   const artworkUrl = item.artworkUrl || albumatyArtworkUrl(item.id);
@@ -68,7 +71,7 @@ export function updateDeckUI(item) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: item.title,
         artist: item.artist,
-        album: item.sourceLabel
+        album: item.album || ''
       });
     } catch {
       // Ignore MediaSession errors
@@ -92,7 +95,16 @@ export function updatePlayPauseUI(isPlaying) {
   els.playPauseBtn.title = label;
   els.playPauseBtn.setAttribute('aria-label', label);
   els.deckEq.classList.toggle('playing', isPlaying);
-  renderTrackListsPlayingState();
+  renderTrackListsPlayingState(isPlaying);
+}
+
+export function updateTrackPlayButton(button, isPlaying) {
+  const action = isPlaying ? 'Pause' : 'Play';
+  const label = `${action} ${button.dataset.trackTitle}`;
+  if (button.title === label) return;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.replaceChildren(icon(isPlaying ? 'pause' : 'play', { filled: true }));
 }
 
 export function updateTransportAvailability(player) {
@@ -113,9 +125,15 @@ export function updateRepeatUI(player) {
   updateTransportAvailability(player);
 }
 
-function renderTrackListsPlayingState() {
-  const curId = state.queue[state.currentIndex]?.id || null;
+function renderTrackListsPlayingState(isPlaying) {
+  const current = state.queue[state.currentIndex];
   document.querySelectorAll('.track-row[data-track-id]').forEach((row) => {
-    row.classList.toggle('playing', Boolean(curId && row.dataset.trackId === curId));
+    row.classList.toggle('playing', isPlaying && row.dataset.trackId === current?.id);
+  });
+  document.querySelectorAll('[data-track-play]').forEach((button) => {
+    updateTrackPlayButton(button, isPlaying && button.dataset.trackPlay === current?.id);
+  });
+  document.querySelectorAll('[data-queue-play]').forEach((button) => {
+    updateTrackPlayButton(button, isPlaying && button.dataset.queuePlay === current?.uid);
   });
 }

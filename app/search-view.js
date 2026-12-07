@@ -5,6 +5,8 @@ import { albumatyCollectionArtworkUrl, loadAlbumatyCollection } from './catalog.
 import { collectionThumbnail } from './collection-artwork.js';
 import { createSearchSession } from './search-session.js';
 import { renderResultGroups, resultStatus } from './search-results.js';
+import { createSearchTrackRow } from './search-track-row.js';
+import { searchKey } from './search-keys.js';
 import { el, iconButton } from './ui-elements.js';
 
 const PAGE_SIZE = 24;
@@ -53,7 +55,8 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
     searching = pending;
     if (result.bestArtist && visibleCount === PAGE_SIZE) visibleCount = 8;
     renderSearchResults();
-  });
+  }, (phrase) => phrase ? state.playlists.filter((playlist) => searchKey(playlist.name).includes(phrase)).length : 0);
+  const buildSearchTrackRow = createSearchTrackRow({ buildTrackRow, openCollection, getCatalog: session.catalog });
 
   function begin() {
     pending?.abort();
@@ -90,7 +93,7 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
   function renderFilteredResults() {
     renderResultGroups({
       container: els.searchResultsList, category, searchTerm, matches, playlists: state.playlists,
-      openPlaylist: (id) => setView('playlist', id), openCollection, buildTrackRow
+      openPlaylist: (id) => setView('playlist', id), openCollection, buildTrackRow: buildSearchTrackRow
     });
     if (matches) els.searchStatus.textContent = resultStatus(matches, searching);
     appendTrackRows(0);
@@ -153,11 +156,12 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
 
   function appendTrackRows(start) {
     const visibleTracks = selection ? tracks : (matches?.tracks || []);
-    els.searchResultsList.append(...visibleTracks.slice(start, visibleCount).map((track) => buildTrackRow(track)));
+    els.searchResultsList.append(...visibleTracks.slice(start, visibleCount).map(buildSearchTrackRow));
     els.searchMoreBtn.hidden = visibleTracks.length <= visibleCount;
   }
 
   async function openCollection(kind, item) {
+    if (selection?.kind === kind && selection.item.id === item.id) return;
     session.stop();
     const request = begin();
     selection = { kind, item, artworkUrl: item.artworkUrl };
@@ -172,7 +176,7 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
     tracks = [];
     visibleCount = PAGE_SIZE;
     if (!artist || kind !== 'artist') {
-      els.searchStatus.textContent = kind === 'artist' ? 'Loading artist playlists…' : 'Loading Albumaty tracks…';
+      els.searchStatus.textContent = kind === 'artist' ? 'Loading artist playlists…' : 'Loading tracks…';
     }
     renderSearchResults();
     if (artist && kind === 'artist' && (!navigator.onLine || !item.externalIds?.albumaty ||
@@ -186,7 +190,13 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
       if (kind === 'artist') {
         const directory = session.catalog()?.rememberDirectory(item.id, result) || result;
         artist = { item, ...directory };
-        showArtist();
+        if (selection.kind === 'songs') {
+          tracks = artist.tracks;
+          selection.artworkUrl = artist.artworkUrl;
+          showTrackCount();
+        } else {
+          showArtist();
+        }
       } else {
         tracks = result.tracks;
         selection.artworkUrl = item.artworkUrl || result.artworkUrl || undefined;
@@ -194,8 +204,7 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
       }
     } catch {
       if (pending !== request) return;
-      if (artist && kind === 'artist') showArtist();
-      else els.searchStatus.textContent = 'Could not load this Albumaty collection.';
+      if (!artist || kind !== 'artist') els.searchStatus.textContent = 'Could not load this collection.';
     }
     pending = undefined;
     renderSearchResults();
@@ -225,7 +234,7 @@ export function createSearchView({ buildTrackRow, player, setView, saveAlbum }) 
   });
   createSearchFilters(els.searchHeader, (value) => {
     category = value;
-    runSearch(true);
+    runSearch();
   });
   els.searchInput.addEventListener('input', (event) => { if (!event.isComposing) runSearch(); });
   els.searchInput.addEventListener('compositionend', () => runSearch());

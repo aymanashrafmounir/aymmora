@@ -10,8 +10,7 @@ const MAX_RESULTS: usize = 600;
 pub(super) struct SearchResults {
     tracks: Vec<Track>,
     total: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    collections: Option<CollectionMatches>,
+    collections: CollectionMatches,
 }
 
 #[derive(Serialize)]
@@ -21,7 +20,15 @@ struct CollectionMatches {
     unavailable: bool,
 }
 
-pub(super) async fn search(query: &str, include_collections: bool) -> Result<SearchResults, ()> {
+impl SearchResults {
+    pub(super) fn is_empty(&self) -> bool {
+        self.tracks.is_empty()
+            && self.collections.artists.is_empty()
+            && self.collections.albums.is_empty()
+    }
+}
+
+pub(super) async fn search(query: crate::search_query::SearchQuery) -> Result<SearchResults, ()> {
     let (mut page, query) = search_page(query).await?;
     page.songs.sort_by_key(|track| query.rank(&track.title));
     let mut seen = HashSet::new();
@@ -29,15 +36,11 @@ pub(super) async fn search(query: &str, include_collections: bool) -> Result<Sea
     let total = page.songs.len();
     page.songs.truncate(MAX_RESULTS);
 
-    let collections = if include_collections {
-        rank_collections(&mut page, &query);
-        Some(CollectionMatches {
-            artists: page.artists,
-            albums: page.albums,
-            unavailable: false,
-        })
-    } else {
-        None
+    rank_collections(&mut page, &query);
+    let collections = CollectionMatches {
+        artists: page.artists,
+        albums: page.albums,
+        unavailable: false,
     };
     Ok(SearchResults {
         tracks: page.songs,

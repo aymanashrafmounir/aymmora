@@ -23,6 +23,15 @@ export function sourceBadge(label) {
   return badge;
 }
 
+export function visibleSourceLabel(label) {
+  return label?.toLowerCase() === 'albumaty' ? '' : label || '';
+}
+
+export function appendSourceBadge(container, label) {
+  const visible = visibleSourceLabel(label);
+  if (visible) container.append(sourceBadge(visible));
+}
+
 export function updateRangeFill(range) {
   const start = Number(range.min);
   const span = Number(range.max) - start;

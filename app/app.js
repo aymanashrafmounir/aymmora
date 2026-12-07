@@ -56,6 +56,7 @@ bindMobilePlayer({ audio: els.audioEl, openQueue: () => {
 } });
 
 function setView(viewName, playlistId = null) {
+  const updateSidebar = state.activeView === 'playlist' || viewName === 'playlist';
   if (state.activeView !== viewName || playlistId !== null) els.mainStage.scrollTop = 0;
   state.activeView = viewName;
   if (playlistId) state.activePlaylistId = playlistId;
@@ -71,7 +72,7 @@ function setView(viewName, playlistId = null) {
     else button.removeAttribute('aria-current');
   });
 
-  library.renderSidebarPlaylists();
+  if (updateSidebar) library.updateSidebarSelection();
   if (viewName === 'playlist') library.renderPlaylistDetail();
   if (viewName === 'liked') library.renderLikedView();
   if (viewName === 'library') library.renderLibraryView();

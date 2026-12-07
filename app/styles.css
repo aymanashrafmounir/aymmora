@@ -259,6 +259,17 @@ button.icon-action:focus-visible {
   min-height: 0;
 }
 
+:is(.sidebar-playlists, .main-stage, .queue-sidebar, .queue-list) {
+  scrollbar-width: thin;
+  scrollbar-color: #66786e transparent;
+}
+
+@media (hover: hover) {
+  :is(.sidebar-playlists, .main-stage, .queue-sidebar, .queue-list):hover {
+    scrollbar-color: #8b9c92 transparent;
+  }
+}
+
 .mobile-nav {
   display: none;
 }
