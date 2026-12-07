@@ -5,17 +5,20 @@ title, an English spelling, or a Franco-Arabic query like `3amr diab`. Save
 albums as editable playlists, keep a queue, and attach your own audio for
 offline listening.
 
+[Open Aymmora in your browser](https://sonora-albumaty.ayman-mogza206.workers.dev/)
+
 ![Aymmora desktop home with library navigation, search, and a Now playing panel](docs/aymmora-desktop.png)
 
 ## Windows app
 
-[Download Aymmora for Windows x64](https://sonora-albumaty.brayo-keepsakes-eg.workers.dev/downloads/aymmora-windows-x64.zip),
-extract the entire ZIP, and run `Aymmora.exe`. The Windows taskbar preview has
-Previous, Play/Pause, and Next controls. If the app asks for WebView2, install
-the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download).
+Download the ZIP, extract it, and run `Aymmora.exe`. The Windows taskbar preview
+offers Previous, Play/Pause, and Next when you have a track in the queue.
+[Download Aymmora for Windows x64](https://github.com/aymanashrafmounir/aymmora/releases/download/v0.1.0/Aymmora-Windows-x64-Ayman.zip)
 
-The Windows app has its own guest library and device audio. Sign in to access
-your synced likes and playlists.
+The Windows app opens the same service linked above. Sign in to see the same
+synced likes and playlists in both. Guest collections and attached audio stay
+in the Windows app's browser profile. If prompted, install WebView2.
+[Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)
 
 ## What you can do
 
@@ -83,17 +86,36 @@ From PowerShell on Windows with .NET Framework 4.8, run the build with the URL
 of the app the EXE should open.
 
 ```powershell
-.\desktop\build.ps1 -AppUrl https://sonora-albumaty.brayo-keepsakes-eg.workers.dev/index.html
+.\desktop\build.ps1 -AppUrl https://sonora-albumaty.ayman-mogza206.workers.dev/index.html
 ```
 
 The script packages the EXE, WebView2 libraries, and license files into
 `app/downloads/aymmora-windows-x64.zip`. Generate this Git-ignored ZIP before
-deploying the Worker so the public download stays available. Use `-OutputZip`
-to build to another path.
+deploying it with the Worker. Use `-OutputZip` to build a copy for a GitHub
+release or another location.
 
 For a local smoke test, leave Wrangler and the Python server running, extract
 the ZIP, and launch `Aymmora.exe --local`. Queue two tracks and check the three
 controls in the taskbar preview.
+
+## Deploy an update
+
+Sign in with Wrangler and select the Cloudflare account that owns the existing
+`sonora-albumaty` Worker. Its production domain is
+`sonora-albumaty.ayman-mogza206.workers.dev`. Keep the Worker name and the
+`ACCOUNTS` Durable Object binding so users keep their saved libraries.
+
+```powershell
+npx --yes wrangler@4.171.0 whoami
+$env:CLOUDFLARE_ACCOUNT_ID = '<account ID from the production Worker dashboard>'
+npx --yes wrangler@4.171.0 deployments list --name sonora-albumaty
+npx --yes wrangler@4.171.0 deploy --dry-run --install-skills=false
+npx --yes wrangler@4.171.0 deploy --install-skills=false
+```
+
+Confirm the active Worker in the dashboard before uploading. After deploying,
+check the health route and test the feature you changed on the production app.
+[Production health check](https://sonora-albumaty.ayman-mogza206.workers.dev/api/health)
 
 ## Contributing
 
