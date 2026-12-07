@@ -20,6 +20,32 @@ synced likes and playlists in both. Guest collections and attached audio stay
 in the Windows app's browser profile. If prompted, install WebView2.
 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)
 
+## Android app
+
+[Download Aymmora for Android](https://github.com/aymanashrafmounir/aymmora/releases/download/android-v0.1.0/Aymmora.apk)
+and open the APK to install it on Android 9 or later. Keep Android System WebView
+up to date. Music from Albumaty and attached files can keep playing when you
+switch apps. Use Android's media controls to pause, seek, or move through the
+queue. YouTube-only recordings open in the official player in Aymmora.
+
+Search the bundled catalog offline and attach a matching file to play it
+without a connection. Sign in to sync likes and playlists with your other
+Aymmora installs. Guest data and attached files stay on this device.
+
+To build from source, install JDK 17 or later, Android SDK Platform 36, and
+Build Tools 36.0.0. Set `ANDROID_HOME` to the SDK path.
+
+```powershell
+Set-Location android
+.\gradlew.bat :app:assembleDebug
+```
+
+For a signed release, set `AYMMORA_KEYSTORE` and `AYMMORA_KEYSTORE_PASSWORD`
+in your build environment and run `.\gradlew.bat :app:assembleRelease`. The
+keystore uses the alias `aymmora` and the same password for the store and key.
+Keep a private backup of the keystore for future updates. Gradle writes APKs
+under `android/app/build/outputs/apk/`.
+
 ## What you can do
 
 - **Search as you type.** A local SQLite full-text index matches songs and

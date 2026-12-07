@@ -107,9 +107,15 @@ export class Playback {
     this.#persist(restoreTime);
     let details;
     let source;
+    let deviceSource;
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12000)]);
       details = previousDetails || await this.#loadTrack(item, signal);
+      request.signal.throwIfAborted();
+      this.#audio.setTrackMetadata?.({ ...item, ...details });
+      if (details.blob && this.#audio.prepareBlob) {
+        deviceSource = await this.#audio.prepareBlob(details.blob, request.signal);
+      }
       if (details.sources?.length) {
         source = await chooseRecordingAudio(this.#audio, details, request.signal).catch((error) => {
           if (!details.youtube || request.signal.aborted) throw error;
@@ -124,6 +130,7 @@ export class Playback {
       item.artworkUrl = details.artworkUrl || item.artworkUrl;
     } catch {
       if (this.#trackLoad === request && this.#state.queue[this.#state.currentIndex] === item) {
+        this.#audio.clear?.();
         this.#view.showAlbumatyPlaybackError(item);
       }
       return;
@@ -134,14 +141,15 @@ export class Playback {
       }
     }
     if (!details.blob && !source && details.youtube) {
+      this.#audio.clear?.();
       this.#view.updateDeckUI(item);
       this.#view.showPlaybackSource('YouTube');
       if (autoPlay) showOfficialPlayback(details.youtube, item);
       return;
     }
     this.#fallback = nextRecordingSources(details, source);
-    if (details.blob) this.#objectUrl = URL.createObjectURL(details.blob);
-    if (!source) this.#audio.src = this.#objectUrl || details.url;
+    if (details.blob && !deviceSource) this.#objectUrl = URL.createObjectURL(details.blob);
+    if (!source) this.#audio.src = deviceSource || this.#objectUrl || details.url;
     this.#audio.volume = this.#state.volume;
     this.#audio.muted = this.#state.muted;
 
@@ -206,6 +214,7 @@ export class Playback {
     if (next >= 0) {
       this.loadAndPlayIndex(next, true);
     } else if (fromEnded) {
+      this.#audio.clear?.();
       this.#view.updatePlayPauseUI(false);
     }
   }
@@ -243,6 +252,7 @@ export class Playback {
       this.#state.currentIndex = -1;
       this.#cancelTrackLoad();
       this.#resetAudioSource();
+      this.#audio.clear?.();
       this.#view.updateDeckUI(null);
       this.#view.updatePlayPauseUI(false);
     } else if (wasCur) {
@@ -274,6 +284,7 @@ export class Playback {
     this.#state.queue = [];
     this.#state.currentIndex = -1;
     this.#resetAudioSource();
+    this.#audio.clear?.();
     this.#view.updateDeckUI(null);
     this.#view.updatePlayPauseUI(false);
     this.#onQueueChanged();

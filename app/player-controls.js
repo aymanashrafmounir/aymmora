@@ -125,7 +125,7 @@ export function bindPlayerControls(player, { toggleLike, openPlaylistPicker }) {
     }
   });
 
-  if ('mediaSession' in navigator) {
+  if (els.audioEl instanceof HTMLMediaElement && 'mediaSession' in navigator) {
     try {
       navigator.mediaSession.setActionHandler('play', () => els.audioEl.play().catch(() => {}));
       navigator.mediaSession.setActionHandler('pause', () => els.audioEl.pause());

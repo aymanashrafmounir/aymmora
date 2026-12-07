@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sonora-pwa-v37';
+const CACHE_NAME = 'sonora-pwa-v38';
 
 const APP_SHELL = [
   './',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './vendor-ui.js',
   './styles.css',
   './app.js',
+  './android-audio.js',
   './catalog.js',
   './catalog-index.json',
   './catalog-sqlite.js',

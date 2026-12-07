@@ -1,4 +1,4 @@
-import { els } from './app-dom.js';
+import { androidAudio, els } from './app-dom.js';
 import { persist, state } from './app-state.js';
 import { createAccountView } from './account-view.js';
 import { isAlbumatyTrack } from './catalog.js';
@@ -54,6 +54,7 @@ bindMobilePlayer({ audio: els.audioEl, openQueue: () => {
   setView('queue');
   els.mainStage.focus({ preventScroll: true });
 } });
+androidAudio?.bindTransport(player);
 
 function setView(viewName, playlistId = null) {
   const updateSidebar = state.activeView === 'playlist' || viewName === 'playlist';
@@ -151,6 +152,10 @@ els.closeInstallDialog.addEventListener('click', () => els.installDialog.close()
 els.confirmInstallDialog.addEventListener('click', () => els.installDialog.close());
 
 async function init() {
+  if (androidAudio) {
+    els.installPwaBtn.remove();
+    els.mobileInstallBtn.remove();
+  }
   const saved = loadSavedAppState();
   if (saved) {
     state.volume = saved.volume;
@@ -180,7 +185,7 @@ async function init() {
   renderQueues(player, trackContextMenu);
   account.restore();
 
-  if ('serviceWorker' in navigator) {
+  if (!androidAudio && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 }

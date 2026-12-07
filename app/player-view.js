@@ -66,7 +66,7 @@ export function updateDeckUI(item) {
 
   updateDeckLikeButton();
 
-  if ('mediaSession' in navigator) {
+  if (els.audioEl instanceof HTMLMediaElement && 'mediaSession' in navigator) {
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: item.title,

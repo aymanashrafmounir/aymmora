@@ -1,8 +1,11 @@
+import { createAndroidAudio } from './android-audio.js';
 import { mountPlayerShell } from './player-shell.js';
 import { mountIcons } from './vendor-ui.js';
 
 mountPlayerShell();
 mountIcons(document);
+
+export const androidAudio = createAndroidAudio();
 
 export const els = {
   appShell: document.querySelector('.app-shell'),
@@ -55,7 +58,7 @@ export const els = {
   mobileShuffleBtn: document.getElementById('mobileShuffleBtn'),
   mobileClearBtn: document.getElementById('mobileClearBtn'),
   toggleQueueBtn: document.getElementById('toggleQueueBtn'),
-  audioEl: document.getElementById('audioEl'),
+  audioEl: androidAudio ?? document.getElementById('audioEl'),
   playerTrack: document.querySelector('.player-track'),
   nowPlayingArt: document.getElementById('nowPlayingArt'),
   nowPlayingTitle: document.getElementById('nowPlayingTitle'),

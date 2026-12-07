@@ -21,3 +21,8 @@ __pycache__/
 /app/shots/
 /app/mechanics.json
 /app/downloads/aymmora-windows-x64.zip
+/android/.gradle/
+/android/.kotlin/
+/android/**/build/
+/android/local.properties
+/android/dist/
