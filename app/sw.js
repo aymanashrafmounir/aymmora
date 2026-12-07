@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sonora-pwa-v36';
+const CACHE_NAME = 'sonora-pwa-v37';
 
 const APP_SHELL = [
   './',
@@ -48,6 +48,7 @@ const APP_SHELL = [
   './player-shell.js',
   './player-styles.css',
   './player-view.js',
+  './windows-transport.js',
   './playlist-dialogs.js',
   './queue-styles.css',
   './queue-view.js',

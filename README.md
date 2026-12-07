@@ -7,6 +7,16 @@ offline listening.
 
 ![Aymmora desktop home with library navigation, search, and a Now playing panel](docs/aymmora-desktop.png)
 
+## Windows app
+
+[Download Aymmora for Windows x64](https://sonora-albumaty.brayo-keepsakes-eg.workers.dev/downloads/aymmora-windows-x64.zip),
+extract the entire ZIP, and run `Aymmora.exe`. The Windows taskbar preview has
+Previous, Play/Pause, and Next controls. If the app asks for WebView2, install
+the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download).
+
+The Windows app has its own guest library and device audio. Sign in to access
+your synced likes and playlists.
+
 ## What you can do
 
 - **Search as you type.** A local SQLite full-text index matches songs and
@@ -57,6 +67,7 @@ API from the same port. Try searching for `Tamally Maak`, `تملي معاك`, o
 | Path | Responsibility |
 | --- | --- |
 | [`app/`](app/) | Vanilla JavaScript player, PWA shell, SQLite search, and Python launcher |
+| [`desktop/`](desktop/) | Windows WebView2 host, taskbar buttons, and ZIP build script |
 | [`worker/src/`](worker/src/) | Rust Worker for catalog requests, recording resolution, and account sync |
 | [`ui/`](ui/) | Asset builds, catalog refresh, and browser verification |
 | [`wrangler.jsonc`](wrangler.jsonc) | Worker build, local development, assets, and bindings |
@@ -65,6 +76,24 @@ The generated UI and search assets are checked in. Use `npm run build:ui`
 after changing UI dependencies and `npm run build:search` after changing SQLite
 Wasm or the audio tag parser. Run `python ui/refresh-catalog.py` with the local
 Worker running to rebuild the bundled catalog from Albumaty.
+
+## Build the Windows download
+
+From PowerShell on Windows with .NET Framework 4.8, run the build with the URL
+of the app the EXE should open.
+
+```powershell
+.\desktop\build.ps1 -AppUrl https://sonora-albumaty.brayo-keepsakes-eg.workers.dev/index.html
+```
+
+The script packages the EXE, WebView2 libraries, and license files into
+`app/downloads/aymmora-windows-x64.zip`. Generate this Git-ignored ZIP before
+deploying the Worker so the public download stays available. Use `-OutputZip`
+to build to another path.
+
+For a local smoke test, leave Wrangler and the Python server running, extract
+the ZIP, and launch `Aymmora.exe --local`. Queue two tracks and check the three
+controls in the taskbar preview.
 
 ## Contributing
 

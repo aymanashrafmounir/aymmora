@@ -1,6 +1,6 @@
 # Aymmora engineering guide
 
-Aymmora is a music-player PWA with a vanilla HTML, CSS, and JavaScript frontend, a Python desktop launcher, and a Rust Cloudflare Worker. Albumaty supplies the Arabic catalog and artwork. The local index includes verified MusicBrainz references. Preserve the existing visual design and responsive behavior when changing application logic.
+Aymmora is a music-player PWA with a vanilla HTML, CSS, and JavaScript frontend, a Python development launcher, a native Windows app, and a Rust Cloudflare Worker. Albumaty supplies the Arabic catalog and artwork. The local index includes verified MusicBrainz references. Preserve the existing visual design and responsive behavior when changing application logic.
 
 ## Code map
 
@@ -17,6 +17,7 @@ Aymmora is a music-player PWA with a vanilla HTML, CSS, and JavaScript frontend,
 | Accounts and demos | `app/account-dialog.js` owns the sign-in and demo markup, `app/account-view.js` handles interactions and sync, and `app/account-library.js` serializes track metadata. `worker/src/account_api.rs` checks origins and routes requests, `worker/src/account_store.rs` owns per-user SQLite, and `worker/src/demo_requests.rs` submits demo requests to the configured Google Form. |
 | API and Albumaty adapter | `worker/src/lib.rs` owns routing, errors, and headers. `worker/src/albumaty.rs` fetches and parses upstream pages. `worker/src/search.rs` ranks song matches, and `worker/src/collections.rs` serves artist and album browsing. |
 | PWA and local launcher | `app/sw.js` owns the offline shell. `app/main.py` serves local assets and opens the app window. `wrangler.jsonc` configures Worker builds, static assets, and local development. |
+| Windows app | `desktop/Aymmora.cs` hosts the PWA in WebView2 and renders the Windows taskbar controls. `app/windows-transport.js` routes native commands through the player controls. `desktop/build.ps1` packages the branded executable and its dependencies. |
 
 ## Engineering rules
 
@@ -45,6 +46,7 @@ Aymmora is a music-player PWA with a vanilla HTML, CSS, and JavaScript frontend,
 - Reuse the running app on `http://127.0.0.1:41731/index.html` and the local Worker on `http://127.0.0.1:8787/`. The installed Python development wrapper watches top-level files in `app/`. Wrangler watches `worker/src`. If new static assets return 404 from Wrangler and exist on disk, restart Wrangler to rebuild its asset list. Keep the Python server running.
 - If the local Worker is down, run `npx --yes wrangler@4.171.0 dev --local --live-reload` from the project root. The Worker serves both the API and the app. Its build requires `worker-build` on `PATH` and the `wasm32-unknown-unknown` Rust target.
 - To open the local Aymmora window, run `python app/main.py`. It reuses the service on port `41731` when available. For a local screenshot, run `python app/main.py --screenshot PATH`.
+- Use the [Windows build command](README.md#build-the-windows-download) to generate the public ZIP before a deployment that serves `/downloads/aymmora-windows-x64.zip`. Keep the generated ZIP out of Git and the offline shell. When changing the Windows app, check the EXE icon and all three thumbnail buttons with `Aymmora.exe --local`.
 - Run `npm ci` and `npm run build:ui` when changing the frontend vendor entry or dependency versions. Keep the generated bundles with the app assets.
 - Run `npm run build:search` when updating SQLite WASM or the offline audio tag parser. Use `python ui/refresh-catalog.py` with the local Worker to rebuild the initial catalog. Confirm aliases and external identifiers before adding them.
 - Check JS with `node --check` on each `app/*.js` file. Check Rust with `cargo fmt --manifest-path worker/Cargo.toml -- --check` and `cargo build --locked --manifest-path worker/Cargo.toml --target wasm32-unknown-unknown --release`.
@@ -57,8 +59,8 @@ Aymmora is a music-player PWA with a vanilla HTML, CSS, and JavaScript frontend,
 Run this from the project root in PowerShell to count physical lines in the maintained source trees.
 
 ```powershell
-Get-ChildItem app, ui, worker/src -Recurse -File |
-  Where-Object { $_.Extension -in '.js', '.mjs', '.css', '.html', '.py', '.rs', '.json', '.webmanifest', '.svg' -and $_.BaseName -notin 'vendor-ui', 'catalog-sqlite', 'catalog-audio-tags' } |
+Get-ChildItem app, desktop, ui, worker/src -Recurse -File |
+  Where-Object { $_.Extension -in '.js', '.mjs', '.css', '.html', '.py', '.rs', '.cs', '.ps1', '.json', '.webmanifest', '.svg' -and $_.BaseName -notin 'vendor-ui', 'catalog-sqlite', 'catalog-audio-tags' } |
   ForEach-Object {
     $lines = [IO.File]::ReadAllLines($_.FullName).Length
     if ($lines -gt 300) { throw "$($_.FullName) has $lines lines (limit 300)" }
