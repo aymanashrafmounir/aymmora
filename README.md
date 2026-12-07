@@ -1,16 +1,100 @@
 # Aymmora
 
-Aymmora is a music-player PWA with a Rust Cloudflare Worker. It searches Arabic, English, and Franco-Arabic names with a local SQLite index and uses Albumaty to extend catalog results. It supports queues, playlists, liked songs, and audio files attached to recordings for offline playback.
+An installable music player built around Arabic music. Find a song by its Arabic
+title, an English spelling, or a Franco-Arabic query like `3amr diab`. Save
+albums as editable playlists, keep a queue, and attach your own audio for
+offline listening.
 
-## Development
+![Aymmora desktop home with library navigation, search, and a Now playing panel](docs/aymmora-desktop.png)
 
-Install Node.js, Rust with the `wasm32-unknown-unknown` target, and `worker-build`.
+## What you can do
+
+- **Search as you type.** A local SQLite full-text index matches songs and
+  artists, and the bundled catalog provides album names. Submit a query with
+  no local match to search Albumaty.
+- **Browse and listen.** Open an artist's album directory or **All songs**
+  collection. Aymmora resolves playable sources when you select a recording.
+- **Build your library.** Like tracks, create playlists, or save an album as a
+  playlist you can edit. Manage the same queue from the desktop player or the
+  mobile mini player.
+- **Listen offline.** Choose **Attach offline audio** from a track's context
+  menu, then select a matching file. The app caches its shell and search index
+  and stores attached audio in the browser's IndexedDB.
+- **Use it as a guest.** Guest likes and playlists stay on the device. Sign in
+  with a provisioned account to sync likes and playlists across browsers.
+
+## Run locally
+
+You need Git, Node.js 22.12 or newer with npm, and Rust 1.91 or newer with
+`rustup` and Cargo. The Worker build uses `worker-build` 0.9.0.
 
 ```sh
+git clone https://github.com/aymanashrafmounir/aymmora.git
+cd aymmora
+rustup target add wasm32-unknown-unknown
+cargo install --locked worker-build --version 0.9.0
 npm ci
-npx wrangler@4.171.0 dev --local --live-reload
+npx --yes wrangler@4.171.0 dev --local --live-reload
 ```
 
-Open [the local app](http://127.0.0.1:8787/). The Worker serves the app and API with live reload. The generated UI and SQLite assets are checked in. Run `npm run build:ui` and `npm run build:search` when their source dependencies change.
+Open [Aymmora locally](http://127.0.0.1:8787/). Wrangler serves the PWA and
+API from the same port. Try searching for `Tamally Maak`, `تملي معاك`, or
+`3amr diab`.
 
-See [AGENTS.md](AGENTS.md) for the code map, verification steps, and deployment instructions.
+- **Desktop window.** With the Worker still running, run `python app/main.py`
+  in another terminal. The launcher starts a local server, normally on port
+  41731, and opens the app in Edge or Chrome when available.
+- **Build errors.** If Wrangler cannot find `worker-build`, add Cargo's
+  `bin` directory to your PATH. Check that `rustup target list --installed`
+  includes `wasm32-unknown-unknown` if the Wasm target is missing.
+- **Demo requests.** Guest use needs no account or Google Form setup. For your
+  own deployment, configure your form's `DEMO_FORM_ID`, `DEMO_FORM_EMAIL_FIELD`,
+  and `DEMO_FORM_NAME_FIELD` in the Worker environment before accepting demo
+  requests. Public account registration is closed.
+
+## Project layout
+
+| Path | Responsibility |
+| --- | --- |
+| [`app/`](app/) | Vanilla JavaScript player, PWA shell, SQLite search, and Python launcher |
+| [`worker/src/`](worker/src/) | Rust Worker for catalog requests, recording resolution, and account sync |
+| [`ui/`](ui/) | Asset builds, catalog refresh, and browser verification |
+| [`wrangler.jsonc`](wrangler.jsonc) | Worker build, local development, assets, and bindings |
+
+The generated UI and search assets are checked in. Use `npm run build:ui`
+after changing UI dependencies and `npm run build:search` after changing SQLite
+Wasm or the audio tag parser. Run `python ui/refresh-catalog.py` with the local
+Worker running to rebuild the bundled catalog from Albumaty.
+
+## Contributing
+
+Open an issue for a bug or proposal, or send a pull request with the change.
+For search and playback bugs, include the query or recording, the browser and
+device, and what happened. See [the engineering guide](AGENTS.md) for the code
+map and project conventions.
+
+Run the browser checks with Python, Playwright, Microsoft Edge, and FFmpeg
+installed. Keep Wrangler running for both checks and start the Python launcher
+for the request-count check.
+
+```sh
+python -m pip install playwright
+python ui/verify-search.py
+python ui/verify-request-counts.py
+```
+
+The search check covers spelling variants, stale requests, and offline playback
+with a generated audio fixture. The request-count check exercises the live
+Albumaty integration, including caching and direct playback traffic.
+
+## Data sources and license
+
+Albumaty supplies the Arabic catalog, artwork, and published audio URLs. The
+bundled index includes curated aliases and MusicBrainz identifiers for selected
+artists and recordings. Some recordings have an Esm3 source or an official
+YouTube embed. [Albumaty](https://www.albumaty.com/) · [MusicBrainz](https://musicbrainz.org/) · [Esm3](https://www.esm3.com/)
+
+Aymmora's original code is available under the [MIT License](LICENSE).
+Bundled libraries retain their [upstream license terms](THIRD_PARTY_NOTICES.md).
+Music, album artwork, and other provider content remain subject to their
+respective rights and terms.
