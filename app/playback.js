@@ -122,6 +122,10 @@ export class Playback {
           return undefined;
         });
       }
+      if (details.youtube && !details.blob && !source && this.#audio.clear) {
+        request.signal.throwIfAborted();
+        if (!await this.#audio.clear()) throw new Error('Could not stop the previous recording');
+      }
       if (this.#trackLoad !== request || this.#state.queue[this.#state.currentIndex] !== item) return;
       item.title = details.title || item.title;
       item.artist = details.artist || item.artist;
@@ -141,7 +145,6 @@ export class Playback {
       }
     }
     if (!details.blob && !source && details.youtube) {
-      this.#audio.clear?.();
       this.#view.updateDeckUI(item);
       this.#view.showPlaybackSource('YouTube');
       if (autoPlay) showOfficialPlayback(details.youtube, item);

@@ -13,8 +13,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 
 internal const val QUEUE_TRANSPORT = "com.aymmora.player.QUEUE_TRANSPORT"
+internal val CLEAR_PLAYBACK = SessionCommand("com.aymmora.player.CLEAR_PLAYBACK", Bundle.EMPTY)
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -47,7 +51,12 @@ class PlaybackService : MediaSessionService() {
                 override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo):
                     MediaSession.ConnectionResult {
                     val defaults = super.onConnect(session, controller)
-                    if (controller.uid == applicationInfo.uid) return defaults
+                    if (controller.uid == applicationInfo.uid) {
+                        return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                            .setAvailableSessionCommands(defaults.availableSessionCommands.buildUpon()
+                                .add(CLEAR_PLAYBACK).build())
+                            .build()
+                    }
                     val commands = defaults.availablePlayerCommands.buildUpon()
                         .remove(Player.COMMAND_SET_MEDIA_ITEM)
                         .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
@@ -55,6 +64,17 @@ class PlaybackService : MediaSessionService() {
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailablePlayerCommands(commands)
                         .build()
+                }
+
+                override fun onCustomCommand(
+                    session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle
+                ): ListenableFuture<SessionResult> {
+                    if (controller.uid != applicationInfo.uid || command != CLEAR_PLAYBACK) {
+                        return super.onCustomCommand(session, controller, command, args)
+                    }
+                    player.stop()
+                    player.clearMediaItems()
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
             })
             .build()

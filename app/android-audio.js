@@ -150,7 +150,7 @@ class AndroidAudio extends EventTarget {
   load() {}
 
   clear() {
-    this.#request('clear').catch(() => {});
+    return this.#request('clear').then(() => true, () => false);
   }
 
   play() {

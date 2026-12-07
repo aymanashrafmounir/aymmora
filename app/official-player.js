@@ -2,8 +2,15 @@ import { el } from './ui-elements.js';
 
 let current;
 
+function dismissOfficialPlayback(dialog) {
+  if (current === dialog) current = undefined;
+  dialog.querySelector('iframe')?.remove();
+  dialog.close();
+  dialog.remove();
+}
+
 export function closeOfficialPlayback() {
-  current?.close();
+  if (current) dismissOfficialPlayback(current);
 }
 
 export function showOfficialPlayback(videoId, track) {
@@ -16,7 +23,7 @@ export function showOfficialPlayback(videoId, track) {
   const open = el('a', 'btn btn-secondary', 'Open on YouTube');
   const frame = document.createElement('iframe');
   close.type = 'button';
-  close.addEventListener('click', () => dialog.close());
+  close.addEventListener('click', () => dismissOfficialPlayback(dialog));
   open.href = `https://www.youtube.com/watch?v=${videoId}`;
   open.target = '_blank';
   open.rel = 'noopener';
@@ -25,14 +32,19 @@ export function showOfficialPlayback(videoId, track) {
   frame.allow = 'encrypted-media; fullscreen; picture-in-picture';
   frame.referrerPolicy = 'strict-origin-when-cross-origin';
   frame.style.cssText = 'width:100%;height:auto;aspect-ratio:16/9;border:0';
+  open.addEventListener('click', () => {
+    frame.remove();
+    dialog.close();
+  });
   card.append(title, frame, open, close);
   dialog.append(card);
   document.body.append(dialog);
   current = dialog;
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    if (current === dialog) current = undefined;
-  }, { once: true });
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    dismissOfficialPlayback(dialog);
+  });
+  dialog.addEventListener('close', () => dismissOfficialPlayback(dialog), { once: true });
   dialog.showModal();
   return true;
 }

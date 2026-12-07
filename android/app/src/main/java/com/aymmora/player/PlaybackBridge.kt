@@ -94,8 +94,8 @@ internal class PlaybackBridge(context: Context) : Player.Listener {
                 }
                 "volume" -> player.volume = request.getDouble("volume").toFloat().coerceIn(0f, 1f)
                 "clear" -> {
-                    player.clearMediaItems()
-                    files.activate(null)
+                    clearPlayback(player, response)
+                    return
                 }
                 else -> error("Unknown command")
             }
@@ -103,6 +103,16 @@ internal class PlaybackBridge(context: Context) : Player.Listener {
             response.put("error", "The Android player could not complete this operation")
         }
         send(response)
+    }
+
+    private fun clearPlayback(player: MediaController, response: JSONObject) {
+        val result = player.sendCustomCommand(CLEAR_PLAYBACK, Bundle.EMPTY)
+        files.activate(null)
+        result.addListener({
+            val stopped = runCatching { result.get().resultCode }.getOrNull() == SessionResult.RESULT_SUCCESS
+            if (!stopped) response.put("error", "The Android player could not stop playback")
+            if (!closed) send(response)
+        }, { command -> handler.post(command) })
     }
 
     private fun setSource(player: MediaController, request: JSONObject) {

@@ -22,7 +22,7 @@ in the Windows app's browser profile. If prompted, install WebView2.
 
 ## Android app
 
-[Download Aymmora for Android](https://github.com/aymanashrafmounir/aymmora/releases/download/android-v0.1.0/Aymmora.apk)
+[Download Aymmora for Android](https://github.com/aymanashrafmounir/aymmora/releases/download/android-v0.1.1/Aymmora.apk)
 and open the APK to install it on Android 9 or later. Keep Android System WebView
 up to date. Music from Albumaty and attached files can keep playing when you
 switch apps. Use Android's media controls to pause, seek, or move through the

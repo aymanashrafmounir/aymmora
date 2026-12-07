@@ -142,7 +142,10 @@ class MainActivity : ComponentActivity() {
     private fun backToAppOrLauncher() {
         webView.evaluateJavascript(
             "(() => { const dialog = [...document.querySelectorAll('dialog[open]')].at(-1); " +
-                "if (!dialog) return false; dialog.close(); return true; })()"
+                "if (!dialog) return false; " +
+                "if (dialog.requestClose) dialog.requestClose(); " +
+                "else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close(); " +
+                "return true; })()"
         ) { handled ->
             if (handled != "true") moveTaskToBack(true)
         }
